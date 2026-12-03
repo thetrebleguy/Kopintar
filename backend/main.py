@@ -1,12 +1,99 @@
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+import csv
+import os
+import pickle
+import random
+import threading
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import AliasChoices, BaseModel, Field
 import numpy as np
+
+try:
+    from decision_engine import (
+        ACTIONS,
+        LinUCB,
+        build_context_vector,
+        calculate_dynamic_duration,
+        load_linucb_model,
+    )
+except ImportError:
+    from backend.decision_engine import (
+        ACTIONS,
+        LinUCB,
+        build_context_vector,
+        calculate_dynamic_duration,
+        load_linucb_model,
+    )
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+MODEL_PATH = os.path.join(BASE_DIR, "linucb_model.pkl")
+MUSIC_POOL_PATH = os.path.join(BASE_DIR, "clean_music_pool.csv")
+
+_model_lock = threading.Lock()
+
+
+def _load_music_pool(csv_path: str) -> dict[str, list[str]]:
+    pool: dict[str, list[str]] = {}
+    with open(csv_path, mode="r", encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        for row in reader:
+            category = str(row.get("audio_category", "")).strip()
+            uri = str(row.get("uri", "")).strip()
+            if category and uri:
+                pool.setdefault(category, []).append(uri)
+    return pool
+
+
+def _ensure_resources_loaded(target_app: FastAPI) -> tuple[LinUCB, dict[str, list[str]]]:
+    if getattr(target_app.state, "model", None) is None:
+        target_app.state.model = load_linucb_model(MODEL_PATH)
+    if getattr(target_app.state, "music_pool", None) is None:
+        target_app.state.music_pool = _load_music_pool(MUSIC_POOL_PATH)
+    return target_app.state.model, target_app.state.music_pool
+
+
+def _build_hydration_tip(
+    has_caffeine: bool,
+    fatigue: float,
+    stress: float,
+    minutes: int,
+) -> str:
+    if has_caffeine:
+        return (
+            "Drink a full glass of water alongside your caffeine to stay hydrated "
+            "and avoid a mid-session energy crash."
+        )
+    if stress >= 0.7:
+        return (
+            "Take a slow sip of cool water or warm herbal tea before starting to "
+            "help lower tension and steady your focus."
+        )
+    if fatigue >= 0.65:
+        return (
+            "Rehydrate with ~250 ml of water right now—even mild dehydration "
+            "amplifies mental fatigue."
+        )
+    if minutes >= 40:
+        return (
+            f"Keep a water bottle within reach for this {minutes}-minute deep "
+            "session so you don't break flow."
+        )
+    return "Take a few sips of water before starting and stretch briefly when the timer ends."
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.model = load_linucb_model(MODEL_PATH)
+    app.state.music_pool = _load_music_pool(MUSIC_POOL_PATH)
+    yield
+
 
 app = FastAPI(
     title="Kopintar Backend API",
     description="FastAPI backend for Kopintar with CORS configured for Vite frontend",
-    version="0.1.0",
+    version="0.2.0",
+    lifespan=lifespan,
 )
 
 # Configure CORS
@@ -39,6 +126,36 @@ class MathResponse(BaseModel):
     std_dev: float
 
 
+class SessionRecommendRequest(BaseModel):
+    task_title: str = Field(..., min_length=1)
+    task_category: str = Field(..., min_length=1)
+    energy_level: float = Field(..., ge=0.0, le=1.0)
+    stress_level: float = Field(..., ge=0.0, le=1.0)
+    has_caffeine: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("has_caffeine", "has_caffiene"),
+    )
+
+
+class SessionRecommendResponse(BaseModel):
+    recommended_minutes: int
+    audio_strategy: str
+    spotify_tracks: list[str]
+    hydration_tip: str
+    arm_index: int
+    context_vector: list[float]
+
+
+class SessionFeedbackRequest(BaseModel):
+    context_vector: list[float] = Field(..., min_length=7, max_length=7)
+    arm_index: int = Field(..., ge=0, lt=len(ACTIONS))
+    reward: float = Field(..., ge=0.0, le=1.0)
+
+
+class SessionFeedbackResponse(BaseModel):
+    status: str
+
+
 @app.get("/", tags=["Root"])
 def read_root():
     return {
@@ -52,7 +169,7 @@ def read_root():
 def health_check():
     return HealthResponse(
         status="ok",
-        message="Backend service is operational and healthy."
+        message="Backend service is operational and healthy.",
     )
 
 
@@ -66,6 +183,86 @@ def calculate_summary(data: MathRequest):
     )
 
 
+@app.post(
+    "/api/session/recommend",
+    response_model=SessionRecommendResponse,
+    tags=["Session"],
+)
+def recommend_session(payload: SessionRecommendRequest):
+    model, music_pool = _ensure_resources_loaded(app)
+
+    # Convert energy_level (1=energetic, 0=exhausted) into fatigue (0=rested, 1=exhausted)
+    fatigue_level = float(np.clip(1.0 - payload.energy_level, 0.0, 1.0))
+
+    context = build_context_vector(
+        task_category=payload.task_category,
+        fatigue=fatigue_level,
+        stress=payload.stress_level,
+        has_caffeine=payload.has_caffeine,
+    )
+
+    with _model_lock:
+        arm_index = model.select_arm(context, explore=False)
+
+    audio_strategy = ACTIONS[arm_index]
+    recommended_minutes = calculate_dynamic_duration(
+        task_category=payload.task_category,
+        fatigue=fatigue_level,
+        stress=payload.stress_level,
+        has_caffeine=payload.has_caffeine,
+    )
+
+    if audio_strategy == "silence_mode":
+        spotify_tracks = []
+    else:
+        matching_uris = music_pool.get(audio_strategy, [])
+        spotify_tracks = (
+            random.sample(matching_uris, k=min(3, len(matching_uris)))
+            if matching_uris
+            else []
+        )
+
+    hydration_tip = _build_hydration_tip(
+        has_caffeine=payload.has_caffeine,
+        fatigue=fatigue_level,
+        stress=payload.stress_level,
+        minutes=recommended_minutes,
+    )
+
+    return SessionRecommendResponse(
+        recommended_minutes=recommended_minutes,
+        audio_strategy=audio_strategy,
+        spotify_tracks=spotify_tracks,
+        hydration_tip=hydration_tip,
+        arm_index=arm_index,
+        context_vector=context.tolist(),
+    )
+
+
+@app.post(
+    "/api/session/feedback",
+    response_model=SessionFeedbackResponse,
+    tags=["Session"],
+)
+def submit_session_feedback(payload: SessionFeedbackRequest):
+    model, _ = _ensure_resources_loaded(app)
+
+    if len(payload.context_vector) != model.n_features:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Expected context_vector of length {model.n_features}.",
+        )
+
+    context = np.asarray(payload.context_vector, dtype=float)
+    with _model_lock:
+        model.update(payload.arm_index, context, payload.reward)
+        with open(MODEL_PATH, "wb") as f:
+            pickle.dump(model, f)
+
+    return SessionFeedbackResponse(status="updated")
+
+
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
