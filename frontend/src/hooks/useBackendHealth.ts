@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { checkBackendHealth } from '../services/api';
 import type { HealthStatus } from '../types';
 
@@ -10,7 +10,7 @@ export function useBackendHealth() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchHealth = async () => {
+  const fetchHealth = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -26,10 +26,37 @@ export function useBackendHealth() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchHealth();
+    let cancelled = false;
+
+    checkBackendHealth()
+      .then((res) => {
+        if (!cancelled) {
+          setHealth(res);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          const message = err instanceof Error ? err.message : 'Unknown error';
+          setError(message);
+          setHealth({
+            status: 'error',
+            message: 'Could not connect to FastAPI backend at port 8000',
+          });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return { health, loading, error, refetch: fetchHealth };
