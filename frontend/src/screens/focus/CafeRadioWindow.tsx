@@ -1,0 +1,247 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { PixelRadioIcon, RetroWindow } from '../../os';
+import { RADIO_STATIONS } from '../../data/themes';
+import type { RadioStation } from '../../types';
+
+interface CafeRadioWindowProps {
+  isOpen: boolean;
+  isMinimized: boolean;
+  isActive: boolean;
+  zIndex: number;
+  onFocus: () => void;
+  onMinimize: () => void;
+  onClose: () => void;
+  selectedStationId: RadioStation['id'];
+  onSelectStation: (id: RadioStation['id']) => void;
+}
+
+export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
+  isOpen,
+  isMinimized,
+  isActive,
+  zIndex,
+  onFocus,
+  onMinimize,
+  onClose,
+  selectedStationId,
+  onSelectStation,
+}) => {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [volume, setVolume] = useState(35);
+
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const oscRef = useRef<OscillatorNode | null>(null);
+  const volumeRef = useRef<number>(volume);
+
+  const activeStation =
+    RADIO_STATIONS.find((s) => s.id === selectedStationId) ??
+    RADIO_STATIONS[0];
+
+  const stopSynth = () => {
+    if (oscRef.current) {
+      try {
+        oscRef.current.stop();
+        oscRef.current.disconnect();
+      } catch {
+        // Ignore already stopped oscillator
+      }
+      oscRef.current = null;
+    }
+    if (gainRef.current) {
+      gainRef.current.disconnect();
+      gainRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!isPlaying || activeStation.toneHz === 0) {
+      stopSynth();
+      return;
+    }
+
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
+      if (ctx.state === 'suspended') {
+        void ctx.resume();
+      }
+
+      stopSynth();
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.value = activeStation.toneHz;
+      filter.type = 'lowpass';
+      filter.frequency.value = 340;
+      gain.gain.value = (volumeRef.current / 100) * 0.04;
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+
+      oscRef.current = osc;
+      gainRef.current = gain;
+    } catch {
+      // Browser audio context unavailable
+    }
+
+    return () => {
+      stopSynth();
+    };
+  }, [isPlaying, activeStation.toneHz]);
+
+  useEffect(() => {
+    volumeRef.current = volume;
+    if (gainRef.current) {
+      gainRef.current.gain.value = (volume / 100) * 0.04;
+    }
+  }, [volume]);
+
+  useEffect(() => {
+    return () => {
+      stopSynth();
+      if (audioCtxRef.current) {
+        void audioCtxRef.current.close();
+      }
+    };
+  }, []);
+
+  const isMutedStation = activeStation.toneHz === 0;
+
+  return (
+    <RetroWindow
+      title="Cafe Radio"
+      badge={isPlaying && !isMutedStation ? 'ON AIR' : undefined}
+      icon={<PixelRadioIcon size={13} />}
+      isOpen={isOpen}
+      isMinimized={isMinimized}
+      isActive={isActive}
+      zIndex={zIndex}
+      initialOffset={{ x: -200, y: -30 }}
+      onFocus={onFocus}
+      onMinimize={onMinimize}
+      onClose={onClose}
+      className="w-[90vw] max-w-[320px]"
+    >
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--cafe-divider)]">
+          <div className="min-w-0">
+            <h3
+              className="text-[11px] font-bold uppercase truncate"
+              style={{ fontFamily: 'var(--font-pixel)' }}
+            >
+              {activeStation.name}
+            </h3>
+            <p
+              className="text-[11px] mt-0.5 truncate"
+              style={{ color: 'var(--cafe-ink-muted)' }}
+            >
+              {activeStation.subtitle}
+            </p>
+          </div>
+
+          <div className="flex items-end gap-1 h-5 shrink-0" aria-hidden="true">
+            {[0, 1, 2, 3].map((bar) => (
+              <span
+                key={bar}
+                className={`w-1.5 border ${
+                  isPlaying && !isMutedStation ? 'animate-pixel-eq' : ''
+                }`}
+                style={{
+                  height: isPlaying && !isMutedStation ? '18px' : '6px',
+                  backgroundColor:
+                    bar % 2 === 0
+                      ? 'var(--cafe-matcha)'
+                      : 'var(--cafe-terracotta)',
+                  borderColor: 'var(--cafe-border)',
+                  animationDelay: `${bar * 0.16}s`,
+                }}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 pb-3 border-b border-[var(--cafe-divider)]">
+          <button
+            type="button"
+            disabled={isMutedStation}
+            onClick={() => setIsPlaying((p) => !p)}
+            className="retro-btn px-3 py-1 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer disabled:opacity-50"
+            style={{
+              fontFamily: 'var(--font-pixel)',
+              backgroundColor: isPlaying
+                ? 'var(--cafe-terracotta)'
+                : 'var(--cafe-matcha)',
+            }}
+          >
+            {isMutedStation ? 'Silent' : isPlaying ? 'Pause' : 'Play'}
+          </button>
+
+          <div className="flex-1 flex items-center gap-2 min-w-0">
+            <span
+              className="text-[9px] font-bold uppercase shrink-0"
+              style={{ fontFamily: 'var(--font-pixel)' }}
+            >
+              Vol
+            </span>
+            <input
+              type="range"
+              aria-label="Cafe Radio volume"
+              min={0}
+              max={100}
+              value={volume}
+              onChange={(e) => setVolume(Number(e.target.value))}
+              className="pixel-slider pixel-slider-matcha"
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1">
+          {RADIO_STATIONS.map((station) => {
+            const selected = station.id === activeStation.id;
+            return (
+              <button
+                key={station.id}
+                type="button"
+                onClick={() => {
+                  onSelectStation(station.id);
+                  if (station.toneHz === 0) setIsPlaying(false);
+                }}
+                className="w-full text-left px-2.5 py-1.5 border-2 flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: selected
+                    ? 'var(--cafe-matcha-tint)'
+                    : 'var(--cafe-surface)',
+                  borderColor: selected ? 'var(--cafe-border)' : 'transparent',
+                }}
+              >
+                <span className="font-medium truncate">{station.name}</span>
+                <span
+                  className="text-xs leading-none shrink-0"
+                  style={{
+                    fontFamily: 'var(--font-vt)',
+                    color: selected
+                      ? 'var(--cafe-matcha)'
+                      : 'var(--cafe-ink-muted)',
+                  }}
+                >
+                  {selected ? '● ON' : station.bpmLabel}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </RetroWindow>
+  );
+};

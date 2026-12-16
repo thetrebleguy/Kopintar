@@ -1,0 +1,133 @@
+import React, { useState } from 'react';
+import {
+  PixelCoffeeIcon,
+  PixelMatchaIcon,
+  PixelUserIcon,
+  RetroWindow,
+} from '../../os';
+import type { DrinkOption } from '../../types';
+
+interface ProfileWindowProps {
+  isOpen: boolean;
+  isMinimized: boolean;
+  isActive: boolean;
+  zIndex: number;
+  onFocus: () => void;
+  onMinimize: () => void;
+  onClose: () => void;
+  favoriteDrink: DrinkOption;
+  sessionsCompleted: number;
+}
+
+export const ProfileWindow: React.FC<ProfileWindowProps> = ({
+  isOpen,
+  isMinimized,
+  isActive,
+  zIndex,
+  onFocus,
+  onMinimize,
+  onClose,
+  favoriteDrink,
+  sessionsCompleted,
+}) => {
+  const [guestName, setGuestName] = useState('Regular Guest');
+
+  return (
+    <RetroWindow
+      title="Profile"
+      badge="MEMBER"
+      icon={<PixelUserIcon size={13} />}
+      isOpen={isOpen}
+      isMinimized={isMinimized}
+      isActive={isActive}
+      zIndex={zIndex}
+      initialOffset={{ x: -50, y: -30 }}
+      onFocus={onFocus}
+      onMinimize={onMinimize}
+      onClose={onClose}
+      className="w-[90vw] max-w-[340px]"
+    >
+      <div className="space-y-4">
+        <div className="flex items-center gap-3 pb-3 border-b border-[var(--cafe-divider)]">
+          <div
+            className="w-11 h-11 flex items-center justify-center border-2 shrink-0"
+            style={{
+              backgroundColor: 'var(--cafe-matcha-tint)',
+              borderColor: 'var(--cafe-border)',
+            }}
+          >
+            <PixelUserIcon size={22} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <label
+              htmlFor="profile-guest-name"
+              className="block text-[9px] font-bold uppercase"
+              style={{
+                fontFamily: 'var(--font-pixel)',
+                color: 'var(--cafe-ink-muted)',
+              }}
+            >
+              Cafe Seat Name
+            </label>
+            <input
+              id="profile-guest-name"
+              type="text"
+              value={guestName}
+              onChange={(e) => setGuestName(e.target.value)}
+              className="w-full mt-0.5 px-2 py-1 border border-[var(--cafe-border)] text-xs font-semibold focus:outline-none"
+              style={{ backgroundColor: 'var(--cafe-surface-muted)' }}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 pb-3 border-b border-[var(--cafe-divider)]">
+          <div>
+            <p
+              className="text-[9px] font-bold uppercase"
+              style={{
+                fontFamily: 'var(--font-pixel)',
+                color: 'var(--cafe-ink-muted)',
+              }}
+            >
+              Cups Brewed
+            </p>
+            <p
+              className="text-2xl leading-tight font-bold"
+              style={{ fontFamily: 'var(--font-vt)' }}
+            >
+              {sessionsCompleted + 4}
+            </p>
+          </div>
+
+          <div>
+            <p
+              className="text-[9px] font-bold uppercase"
+              style={{
+                fontFamily: 'var(--font-pixel)',
+                color: 'var(--cafe-ink-muted)',
+              }}
+            >
+              Current Order
+            </p>
+            <p className="inline-flex items-center gap-1 text-xs font-semibold mt-1">
+              {favoriteDrink.hasCaffeine ? (
+                <PixelCoffeeIcon size={12} />
+              ) : (
+                <PixelMatchaIcon size={12} />
+              )}
+              <span className="truncate">{favoriteDrink.name}</span>
+            </p>
+          </div>
+        </div>
+
+        <p
+          className="text-[11px] leading-relaxed"
+          style={{ color: 'var(--cafe-ink-muted)' }}
+        >
+          Guestbook registration &amp; saved study streaks will sync here once
+          the Register screen is connected.
+        </p>
+      </div>
+    </RetroWindow>
+  );
+};
