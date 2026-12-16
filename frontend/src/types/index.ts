@@ -89,3 +89,58 @@ export interface PreparedStudySession {
     drink: DrinkOption;
   };
 }
+
+export type CafeThemeId =
+  | 'morning-latte'
+  | 'rainy-matcha'
+  | 'midnight-espresso';
+
+export type DesktopMode = 'lobby' | 'focus' | 'checkout';
+
+export type WindowId =
+  | 'checkin'
+  | 'preferences'
+  | 'profile'
+  | 'ailog'
+  | 'timer'
+  | 'radio'
+  | 'notes'
+  | 'checkout';
+
+export interface AILogEntry {
+  id: string;
+  timestamp: string;
+  taskTitle: string;
+  recommendedMinutes: number;
+  audioStrategy: AudioStrategy;
+  armIndex: number;
+  confidenceLabel: string;
+  reason: string;
+}
+
+export interface WindowStatus {
+  isOpen: boolean;
+  isMinimized: boolean;
+}
+
+export interface StudyStep {
+  id: string;
+  label: string;
+  done: boolean;
+}
+
+export interface DesktopPreferences {
+  theme: CafeThemeId;
+  showCafeScene: boolean;
+  showAmbience: boolean;
+  soundChime: boolean;
+  durationOverrideMinutes: number | null;
+}
+
+export interface RadioStation {
+  id: AudioStrategy | 'vinyl_rain';
+  name: string;
+  subtitle: string;
+  bpmLabel: string;
+  toneHz: number;
+}
