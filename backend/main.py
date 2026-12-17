@@ -319,6 +319,7 @@ async def decompose_session(
     task_title: str = Form(..., min_length=1),
     task_category: str = Form(default="reading"),
     raw_text: str | None = Form(default=None),
+    quiz_count: int | None = Form(default=None, ge=1, le=10),
     file: UploadFile | None = File(default=None),
 ):
     pdf_bytes = await file.read() if file is not None else None
@@ -328,6 +329,7 @@ async def decompose_session(
         raw_text=raw_text,
         pdf_bytes=pdf_bytes,
         task_category=task_category,
+        quiz_count=quiz_count,
     )
     return SessionDecomposeResponse(**result)
 

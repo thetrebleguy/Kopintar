@@ -44,6 +44,7 @@ export async function requestSessionDecompose(params: {
   taskTitle: string;
   taskCategory?: TaskCategory;
   rawText?: string;
+  quizCount?: number;
   file?: File | null;
 }): Promise<SessionDecomposeResponse> {
   const formData = new FormData();
@@ -54,6 +55,9 @@ export async function requestSessionDecompose(params: {
   }
   if (params.rawText?.trim()) {
     formData.append('raw_text', params.rawText.trim());
+  }
+  if (params.quizCount !== undefined) {
+    formData.append('quiz_count', String(params.quizCount));
   }
   if (params.file) {
     formData.append('file', params.file);

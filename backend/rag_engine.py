@@ -201,8 +201,9 @@ def _reconcile_micro_steps(
 def _normalize_quiz(
     raw_quiz: Any,
     fallback_quiz: list[dict[str, Any]],
+    quiz_count: int | None = None,
 ) -> list[dict[str, Any]]:
-    """Ensure exactly 3 valid 4-option MCQs."""
+    """Validate and preserve all valid 4-option MCQs returned by the model."""
     normalized: list[dict[str, Any]] = []
     if isinstance(raw_quiz, list):
         for item in raw_quiz:
@@ -230,11 +231,14 @@ def _normalize_quiz(
                     "explanation": explanation or "Review the key concept in your study notes.",
                 }
             )
-            if len(normalized) == 3:
-                break
 
-    while len(normalized) < 3:
-        normalized.append(fallback_quiz[len(normalized)])
+    if not normalized:
+        if quiz_count is not None:
+            return fallback_quiz[:quiz_count]
+        return list(fallback_quiz)
+
+    if quiz_count is not None and len(normalized) > quiz_count:
+        return normalized[:quiz_count]
 
     return normalized
 
@@ -412,14 +416,16 @@ def decompose_study_session(
     raw_text: str | None = None,
     pdf_bytes: bytes | None = None,
     task_category: str = "reading",
+    quiz_count: int | None = None,
 ) -> dict[str, Any]:
     """
     Extract text from PDF/raw_text, retrieve top-5 chunks via ephemeral ChromaDB,
-    and generate structured micro_steps + 3-question quiz via Groq.
+    and generate structured micro_steps + active-recall quiz via Groq.
     """
     safe_minutes = max(3, int(recommended_minutes))
     clean_title = task_title.strip() or "Study Session"
     normalized_cat = task_category.strip().lower() or "reading"
+    safe_quiz_count = max(1, min(10, int(quiz_count))) if quiz_count is not None else None
 
     has_pdf = bool(pdf_bytes)
     pdf_text = extract_text_from_pdf(pdf_bytes) if pdf_bytes else ""
@@ -435,6 +441,8 @@ def decompose_study_session(
         top_chunks,
         task_category=normalized_cat,
     )
+    if safe_quiz_count is not None:
+        fallback["quiz"] = fallback["quiz"][:safe_quiz_count]
 
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
@@ -444,6 +452,16 @@ def decompose_study_session(
         "creative",
         "administrative",
     )
+
+    total_context_chars = sum(len(c) for c in top_chunks)
+    if safe_quiz_count is not None:
+        quiz_count_instruction = f"exactly {safe_quiz_count}"
+    elif len(top_chunks) >= 4 or total_context_chars >= 2400:
+        quiz_count_instruction = "4 to 5 (scaled to the rich retrieved context)"
+    elif len(top_chunks) >= 2 or total_context_chars >= 900:
+        quiz_count_instruction = "3 to 4 (scaled to the retrieved context)"
+    else:
+        quiz_count_instruction = "3 to 5 (naturally scaled to topic scope)"
 
     context_block = (
         "\n\n---\n\n".join(
@@ -456,19 +474,19 @@ def decompose_study_session(
     if is_reflection_mode:
         quiz_guidance = (
             "Since no PDF was uploaded and this is a creative/administrative task, "
-            "make the 3 multiple-choice questions (`quiz`) focus on REFLECTION, IDEA/SCOPE VALIDATION, "
-            "and EXECUTION CHECKLIST READINESS (e.g., verifying scope boundaries, validating the core idea, "
-            "and confirming next deliverable readiness) rather than textbook trivia."
+            f"make the {quiz_count_instruction} multiple-choice questions (`quiz`) focus on REFLECTION, "
+            "IDEA/SCOPE VALIDATION, and EXECUTION CHECKLIST READINESS (e.g., verifying scope boundaries, "
+            "validating the core idea, and confirming next deliverable readiness) rather than textbook trivia."
         )
     elif top_chunks:
         quiz_guidance = (
-            "Make the 3 multiple-choice questions (`quiz`) active-recall comprehension checks "
+            f"Generate {quiz_count_instruction} multiple-choice active-recall comprehension questions (`quiz`) "
             "strictly grounded in the retrieved context chunks."
         )
     else:
         quiz_guidance = (
-            f"Make the 3 multiple-choice questions (`quiz`) practical active-recall and scope-validation "
-            f"checks tailored to {normalized_cat} work on '{clean_title}'."
+            f"Generate {quiz_count_instruction} multiple-choice practical active-recall and scope-validation "
+            f"questions (`quiz`) tailored to {normalized_cat} work on '{clean_title}'."
         )
 
     system_prompt = (
@@ -505,7 +523,7 @@ def decompose_study_session(
         "}\n\n"
         "Constraints:\n"
         f"- micro_steps must contain between 2 and 4 steps, and the sum of duration_minutes MUST equal {safe_minutes}.\n"
-        "- quiz must contain exactly 3 multiple-choice questions, each with 4 options and correct_index in 0..3."
+        f"- quiz should contain {quiz_count_instruction} multiple-choice questions, each with 4 options and correct_index in 0..3."
     )
 
     try:
@@ -549,7 +567,11 @@ def decompose_study_session(
             task_title=clean_title,
             task_category=normalized_cat,
         )
-        quiz = _normalize_quiz(parsed.get("quiz"), fallback_quiz=fallback["quiz"])
+        quiz = _normalize_quiz(
+            parsed.get("quiz"),
+            fallback_quiz=fallback["quiz"],
+            quiz_count=safe_quiz_count,
+        )
 
         return {
             "micro_steps": micro_steps,
