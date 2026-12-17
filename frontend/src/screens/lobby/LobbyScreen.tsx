@@ -6,6 +6,7 @@ import type {
   AILogEntry,
   DrinkOption,
   PreparedStudySession,
+  QuizQuestion,
   StudySetupState,
   StudyStep,
   WindowId,
@@ -27,11 +28,13 @@ interface LobbyScreenProps {
   onEnterFocus: (
     session: PreparedStudySession,
     steps: StudyStep[],
-    minutesOverride: number
+    minutesOverride: number,
+    quiz: QuizQuestion[]
   ) => void;
   favoriteDrink: DrinkOption;
   sessionsCompleted: number;
   aiLogs: AILogEntry[];
+  onClearAiLogs: () => void;
 }
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
@@ -50,6 +53,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   favoriteDrink,
   sessionsCompleted,
   aiLogs,
+  onClearAiLogs,
 }) => {
   return (
     <>
@@ -90,6 +94,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         onMinimize={() => onMinimizeWindow('ailog')}
         onClose={() => onCloseWindow('ailog')}
         logs={aiLogs}
+        onClearLogs={onClearAiLogs}
       />
     </>
   );

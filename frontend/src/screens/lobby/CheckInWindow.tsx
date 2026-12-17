@@ -9,10 +9,16 @@ import {
   RetroWindow,
 } from '../../os';
 import { DRINK_MENU } from '../../data/drinks';
-import { buildLocalSessionPreview } from '../../services/api';
+import {
+  buildLocalDecomposePreview,
+  buildLocalSessionPreview,
+  requestSessionDecompose,
+  requestSessionRecommendation,
+} from '../../services/api';
 import type {
   AudioStrategy,
   PreparedStudySession,
+  QuizQuestion,
   StudySetupState,
   StudyStep,
   TaskCategory,
@@ -35,7 +41,8 @@ interface CheckInWindowProps {
   onEnterFocus: (
     session: PreparedStudySession,
     steps: StudyStep[],
-    minutesOverride: number
+    minutesOverride: number,
+    quiz: QuizQuestion[]
   ) => void;
 }
 
@@ -153,6 +160,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stepView, setStepView] = useState<'checkin' | 'recipe'>('checkin');
+  const [isBrewing, setIsBrewing] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -161,6 +169,10 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
   );
   const [plannedMinutes, setPlannedMinutes] = useState<number>(25);
   const [recipeSteps, setRecipeSteps] = useState<StudyStep[]>([]);
+  const [draftQuiz, setDraftQuiz] = useState<QuizQuestion[]>([]);
+  const [decomposeSource, setDecomposeSource] = useState<'groq' | 'fallback'>(
+    'fallback'
+  );
   const [newStepText, setNewStepText] = useState('');
 
   const selectedDrink =
@@ -200,7 +212,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
     }));
   };
 
-  const handleBrewSessionPlan = (event: React.FormEvent) => {
+  const handleBrewSessionPlan = async (event: React.FormEvent) => {
     event.preventDefault();
     setFormError(null);
 
@@ -215,38 +227,81 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
       return;
     }
 
-    const preview = buildLocalSessionPreview({
+    const recommendPayload = {
       task_title: resolvedTitle,
       task_category: setup.taskCategory,
       energy_level: setup.energyLevel,
       stress_level: setup.stressLevel,
       has_caffeine: selectedDrink.hasCaffeine,
-    });
-
-    const session: PreparedStudySession = {
-      recommendation: preview,
-      source: 'preview',
-      setupSnapshot: {
-        taskTitle: resolvedTitle,
-        taskCategory: setup.taskCategory,
-        assignmentFileName: setup.assignmentFile?.name ?? null,
-        energyLevel: setup.energyLevel,
-        stressLevel: setup.stressLevel,
-        drink: selectedDrink,
-      },
+      caffeine_mg: selectedDrink.caffeineMg,
     };
 
-    setDraftSession(session);
-    setPlannedMinutes(preview.recommended_minutes);
-    setRecipeSteps(
-      generateSmartSteps(
-        resolvedTitle,
-        setup.taskCategory,
-        setup.assignmentFile?.name ?? null
-      )
-    );
-    onBrewPlan?.(session);
-    setStepView('recipe');
+    setIsBrewing(true);
+    try {
+      let recommendation;
+      let source: 'backend' | 'preview' = 'backend';
+
+      try {
+        recommendation = await requestSessionRecommendation(recommendPayload);
+      } catch {
+        recommendation = buildLocalSessionPreview(recommendPayload);
+        source = 'preview';
+      }
+
+      let decomposed;
+      try {
+        decomposed = await requestSessionDecompose({
+          recommendedMinutes: recommendation.recommended_minutes,
+          taskTitle: resolvedTitle,
+          taskCategory: setup.taskCategory,
+          rawText: quickIntention,
+          file: setup.assignmentFile?.file ?? null,
+        });
+      } catch {
+        decomposed = buildLocalDecomposePreview(
+          recommendation.recommended_minutes,
+          resolvedTitle
+        );
+      }
+
+      const session: PreparedStudySession = {
+        recommendation,
+        source,
+        setupSnapshot: {
+          taskTitle: resolvedTitle,
+          taskCategory: setup.taskCategory,
+          assignmentFileName: setup.assignmentFile?.name ?? null,
+          energyLevel: setup.energyLevel,
+          stressLevel: setup.stressLevel,
+          drink: selectedDrink,
+        },
+      };
+
+      const mappedSteps: StudyStep[] =
+        decomposed.micro_steps.length > 0
+          ? decomposed.micro_steps.map((step, idx) => ({
+              id: `step-${step.step_number}-${idx}`,
+              label: step.title,
+              done: false,
+              durationMinutes: step.duration_minutes,
+              summary: step.summary,
+            }))
+          : generateSmartSteps(
+              resolvedTitle,
+              setup.taskCategory,
+              setup.assignmentFile?.name ?? null
+            );
+
+      setDraftSession(session);
+      setPlannedMinutes(recommendation.recommended_minutes);
+      setRecipeSteps(mappedSteps);
+      setDraftQuiz(decomposed.quiz ?? []);
+      setDecomposeSource(decomposed.source ?? 'fallback');
+      onBrewPlan?.(session);
+      setStepView('recipe');
+    } finally {
+      setIsBrewing(false);
+    }
   };
 
   const handleAddRecipeStep = () => {
@@ -273,6 +328,66 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
   const energyPct = Math.round(setup.energyLevel * 100);
   const stressPct = Math.round(setup.stressLevel * 100);
 
+  const stickyFooter =
+    stepView === 'checkin' ? (
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className="text-[11px] truncate"
+          style={{ color: 'var(--cafe-ink-muted)' }}
+        >
+          {selectedDrink.name} ·{' '}
+          {selectedDrink.hasCaffeine ? `${selectedDrink.caffeineMg}mg` : '0mg'}
+        </span>
+        <button
+          type="submit"
+          form="checkin-step1-form"
+          disabled={isBrewing}
+          className="retro-btn px-4 py-2 text-[11px] font-bold uppercase text-[#FFFDF8] cursor-pointer disabled:opacity-65 shrink-0"
+          style={{
+            fontFamily: 'var(--font-pixel)',
+            backgroundColor: 'var(--cafe-matcha)',
+          }}
+        >
+          {isBrewing ? 'Brewing Plan...' : 'Brew Session Plan →'}
+        </button>
+      </div>
+    ) : (
+      draftSession && (
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setStepView('checkin')}
+            className="retro-btn px-3 py-2 text-[10px] font-bold uppercase cursor-pointer"
+            style={{
+              fontFamily: 'var(--font-pixel)',
+              backgroundColor: 'var(--cafe-surface)',
+            }}
+          >
+            ← Back
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onEnterFocus(
+                draftSession,
+                recipeSteps.filter((s) => s.label.trim().length > 0),
+                plannedMinutes,
+                draftQuiz
+              )
+            }
+            className="retro-btn px-4 py-2 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer"
+            style={{
+              fontFamily: 'var(--font-pixel)',
+              backgroundColor: 'var(--cafe-terracotta)',
+            }}
+          >
+            Enter Focus Session →
+          </button>
+        </div>
+      )
+    );
+
   return (
     <RetroWindow
       title={stepView === 'checkin' ? 'Check-In' : 'Session Recipe'}
@@ -284,11 +399,12 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
       onFocus={onFocus}
       onMinimize={onMinimize}
       onClose={onClose}
+      footer={stickyFooter}
       className="w-[90vw] max-w-[410px]"
     >
       {/* Connected 2-Stage Milestone Header */}
       <div
-        className="flex items-center gap-2 pb-3 mb-3.5 border-b border-[var(--cafe-divider)] text-[10px] font-bold uppercase"
+        className="flex items-center gap-2 pb-2.5 mb-3 border-b border-[var(--cafe-divider)] text-[10px] font-bold uppercase"
         style={{ fontFamily: 'var(--font-pixel)' }}
       >
         <div className="flex items-center gap-1.5 shrink-0">
@@ -354,9 +470,13 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
       </div>
 
       {stepView === 'checkin' ? (
-        <form onSubmit={handleBrewSessionPlan} className="space-y-3.5">
+        <form
+          id="checkin-step1-form"
+          onSubmit={handleBrewSessionPlan}
+          className="space-y-3"
+        >
           {/* Task Title + Attach PDF */}
-          <div className="space-y-2 pb-3 border-b border-[var(--cafe-divider)]">
+          <div className="space-y-1.5 pb-2.5 border-b border-[var(--cafe-divider)]">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="os-task-title"
@@ -490,7 +610,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
           </div>
 
           {/* Energy & Tension Sliders */}
-          <div className="grid grid-cols-2 gap-3 pb-3 border-b border-[var(--cafe-divider)]">
+          <div className="grid grid-cols-2 gap-3 pb-2.5 border-b border-[var(--cafe-divider)]">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <label
@@ -624,19 +744,6 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
               {formError}
             </p>
           )}
-
-          <div className="pt-1 flex justify-end">
-            <button
-              type="submit"
-              className="retro-btn w-full sm:w-auto px-4 py-2 text-[11px] font-bold uppercase text-[#FFFDF8] cursor-pointer"
-              style={{
-                fontFamily: 'var(--font-pixel)',
-                backgroundColor: 'var(--cafe-matcha)',
-              }}
-            >
-              Brew Session Plan →
-            </button>
-          </div>
         </form>
       ) : (
         /* Step 2: Session Recipe Preview */
@@ -658,7 +765,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                     color: 'var(--cafe-matcha)',
                   }}
                 >
-                  LinUCB AI Recipe
+                  LinUCB + {decomposeSource === 'groq' ? 'Groq RAG' : 'Local'} Recipe
                 </span>
                 <span
                   className="px-2 py-0.5 border text-[10px] font-semibold"
@@ -772,59 +879,83 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                         )}
                       </span>
 
-                      {/* Editable Step & Reorder Controls */}
-                      <div className="flex-1 min-w-0 flex items-center gap-1 pt-0.5">
-                        <input
-                          type="text"
-                          value={step.label}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setRecipeSteps((prev) =>
-                              prev.map((s) =>
-                                s.id === step.id ? { ...s, label: val } : s
-                              )
-                            );
-                          }}
-                          aria-label={`Edit milestone ${index + 1}`}
-                          className="flex-1 min-w-0 px-2 py-1 border border-transparent hover:border-[var(--cafe-divider)] focus:border-[var(--cafe-border)] focus:outline-none text-xs bg-transparent focus:bg-[var(--cafe-surface-muted)]"
-                        />
-
-                        <div className="flex items-center shrink-0">
-                          <button
-                            type="button"
-                            disabled={index === 0}
-                            onClick={() => handleMoveStep(index, -1)}
-                            aria-label={`Move step ${index + 1} up`}
-                            title="Move up"
-                            className="px-1 text-[11px] opacity-60 hover:opacity-100 disabled:opacity-25 cursor-pointer disabled:cursor-default"
-                          >
-                            ↑
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isLast}
-                            onClick={() => handleMoveStep(index, 1)}
-                            aria-label={`Move step ${index + 1} down`}
-                            title="Move down"
-                            className="px-1 text-[11px] opacity-60 hover:opacity-100 disabled:opacity-25 cursor-pointer disabled:cursor-default"
-                          >
-                            ↓
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
+                      {/* Editable Step, Duration Badge & Reorder Controls */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1 pt-0.5">
+                          <input
+                            type="text"
+                            value={step.label}
+                            onChange={(e) => {
+                              const val = e.target.value;
                               setRecipeSteps((prev) =>
-                                prev.filter((s) => s.id !== step.id)
-                              )
-                            }
-                            aria-label={`Delete step ${index + 1}`}
-                            title="Remove step"
-                            className="px-1 text-xs opacity-55 hover:opacity-100 cursor-pointer"
-                            style={{ color: 'var(--cafe-rose)' }}
-                          >
-                            ×
-                          </button>
+                                prev.map((s) =>
+                                  s.id === step.id ? { ...s, label: val } : s
+                                )
+                              );
+                            }}
+                            aria-label={`Edit milestone ${index + 1}`}
+                            className="flex-1 min-w-0 px-2 py-1 border border-transparent hover:border-[var(--cafe-divider)] focus:border-[var(--cafe-border)] focus:outline-none text-xs font-medium bg-transparent focus:bg-[var(--cafe-surface-muted)]"
+                          />
+
+                          {typeof step.durationMinutes === 'number' && (
+                            <span
+                              className="px-1.5 py-0.5 border text-[10px] font-bold tabular-nums shrink-0"
+                              style={{
+                                fontFamily: 'var(--font-vt)',
+                                backgroundColor: 'var(--cafe-surface-muted)',
+                                borderColor: 'var(--cafe-border)',
+                              }}
+                            >
+                              {step.durationMinutes}m
+                            </span>
+                          )}
+
+                          <div className="flex items-center shrink-0">
+                            <button
+                              type="button"
+                              disabled={index === 0}
+                              onClick={() => handleMoveStep(index, -1)}
+                              aria-label={`Move step ${index + 1} up`}
+                              title="Move up"
+                              className="px-1 text-[11px] opacity-60 hover:opacity-100 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isLast}
+                              onClick={() => handleMoveStep(index, 1)}
+                              aria-label={`Move step ${index + 1} down`}
+                              title="Move down"
+                              className="px-1 text-[11px] opacity-60 hover:opacity-100 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                            >
+                              ↓
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRecipeSteps((prev) =>
+                                  prev.filter((s) => s.id !== step.id)
+                                )
+                              }
+                              aria-label={`Delete step ${index + 1}`}
+                              title="Remove step"
+                              className="px-1 text-xs opacity-55 hover:opacity-100 cursor-pointer"
+                              style={{ color: 'var(--cafe-rose)' }}
+                            >
+                              ×
+                            </button>
+                          </div>
                         </div>
+
+                        {step.summary && (
+                          <p
+                            className="px-2 text-[11px] leading-snug"
+                            style={{ color: 'var(--cafe-ink-muted)' }}
+                          >
+                            {step.summary}
+                          </p>
+                        )}
                       </div>
                     </li>
                   );
@@ -863,39 +994,6 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                   Add
                 </button>
               </div>
-            </div>
-
-            {/* Footer Navigation: Back + Enter Focus Session */}
-            <div className="pt-2 border-t border-[var(--cafe-divider)] flex items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => setStepView('checkin')}
-                className="retro-btn px-3 py-2 text-[10px] font-bold uppercase cursor-pointer"
-                style={{
-                  fontFamily: 'var(--font-pixel)',
-                  backgroundColor: 'var(--cafe-surface)',
-                }}
-              >
-                ← Back
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onEnterFocus(
-                    draftSession,
-                    recipeSteps.filter((s) => s.label.trim().length > 0),
-                    plannedMinutes
-                  )
-                }
-                className="retro-btn px-4 py-2 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer"
-                style={{
-                  fontFamily: 'var(--font-pixel)',
-                  backgroundColor: 'var(--cafe-terracotta)',
-                }}
-              >
-                Enter Focus Session →
-              </button>
             </div>
           </div>
         )

@@ -4,7 +4,7 @@ import os
 import pickle
 import random
 import threading
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AliasChoices, BaseModel, Field
 import numpy as np
@@ -17,6 +17,7 @@ try:
         calculate_dynamic_duration,
         load_linucb_model,
     )
+    from rag_engine import decompose_study_session
 except ImportError:
     from backend.decision_engine import (
         ACTIONS,
@@ -25,6 +26,7 @@ except ImportError:
         calculate_dynamic_duration,
         load_linucb_model,
     )
+    from backend.rag_engine import decompose_study_session
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "linucb_model.pkl")
@@ -135,6 +137,7 @@ class SessionRecommendRequest(BaseModel):
         default=False,
         validation_alias=AliasChoices("has_caffeine", "has_caffiene"),
     )
+    caffeine_mg: float | None = Field(default=None, ge=0.0, le=300.0)
 
 
 class SessionRecommendResponse(BaseModel):
@@ -143,6 +146,8 @@ class SessionRecommendResponse(BaseModel):
     spotify_tracks: list[str]
     hydration_tip: str
     arm_index: int
+    ucb_score: float
+    all_ucb_scores: dict[str, float]
     context_vector: list[float]
 
 
@@ -154,6 +159,29 @@ class SessionFeedbackRequest(BaseModel):
 
 class SessionFeedbackResponse(BaseModel):
     status: str
+    previous_ucb: float | None = None
+    updated_ucb: float | None = None
+    all_ucb_scores: dict[str, float] | None = None
+
+
+class MicroStep(BaseModel):
+    step_number: int
+    title: str
+    duration_minutes: int
+    summary: str
+
+
+class QuizQuestion(BaseModel):
+    question: str
+    options: list[str]
+    correct_index: int
+    explanation: str
+
+
+class SessionDecomposeResponse(BaseModel):
+    micro_steps: list[MicroStep]
+    quiz: list[QuizQuestion]
+    source: str = "fallback"
 
 
 @app.get("/", tags=["Root"])
@@ -193,23 +221,32 @@ def recommend_session(payload: SessionRecommendRequest):
 
     # Convert energy_level (1=energetic, 0=exhausted) into fatigue (0=rested, 1=exhausted)
     fatigue_level = float(np.clip(1.0 - payload.energy_level, 0.0, 1.0))
+    resolved_caffeine_mg = (
+        float(payload.caffeine_mg)
+        if payload.caffeine_mg is not None
+        else (80.0 if payload.has_caffeine else 0.0)
+    )
+    resolved_has_caffeine = bool(payload.has_caffeine or resolved_caffeine_mg > 0.0)
 
     context = build_context_vector(
         task_category=payload.task_category,
         fatigue=fatigue_level,
         stress=payload.stress_level,
-        has_caffeine=payload.has_caffeine,
+        has_caffeine=resolved_has_caffeine,
     )
 
     with _model_lock:
-        arm_index = model.select_arm(context, explore=False)
+        arm_index, ucb_score, all_ucb_scores = model.select_arm_with_score(
+            context, explore=False
+        )
 
     audio_strategy = ACTIONS[arm_index]
     recommended_minutes = calculate_dynamic_duration(
         task_category=payload.task_category,
         fatigue=fatigue_level,
         stress=payload.stress_level,
-        has_caffeine=payload.has_caffeine,
+        has_caffeine=resolved_has_caffeine,
+        caffeine_mg=resolved_caffeine_mg,
     )
 
     if audio_strategy == "silence_mode":
@@ -223,7 +260,7 @@ def recommend_session(payload: SessionRecommendRequest):
         )
 
     hydration_tip = _build_hydration_tip(
-        has_caffeine=payload.has_caffeine,
+        has_caffeine=resolved_has_caffeine,
         fatigue=fatigue_level,
         stress=payload.stress_level,
         minutes=recommended_minutes,
@@ -235,6 +272,8 @@ def recommend_session(payload: SessionRecommendRequest):
         spotify_tracks=spotify_tracks,
         hydration_tip=hydration_tip,
         arm_index=arm_index,
+        ucb_score=ucb_score,
+        all_ucb_scores=all_ucb_scores,
         context_vector=context.tolist(),
     )
 
@@ -255,11 +294,44 @@ def submit_session_feedback(payload: SessionFeedbackRequest):
 
     context = np.asarray(payload.context_vector, dtype=float)
     with _model_lock:
+        previous_ucb = model.score_arm(payload.arm_index, context)
         model.update(payload.arm_index, context, payload.reward)
+        updated_ucb = model.score_arm(payload.arm_index, context)
+        all_ucb_scores = model.score_all_arms(context)
         with open(MODEL_PATH, "wb") as f:
             pickle.dump(model, f)
 
-    return SessionFeedbackResponse(status="updated")
+    return SessionFeedbackResponse(
+        status="updated",
+        previous_ucb=previous_ucb,
+        updated_ucb=updated_ucb,
+        all_ucb_scores=all_ucb_scores,
+    )
+
+
+@app.post(
+    "/api/session/decompose",
+    response_model=SessionDecomposeResponse,
+    tags=["Session"],
+)
+async def decompose_session(
+    recommended_minutes: int = Form(..., ge=1, le=180),
+    task_title: str = Form(..., min_length=1),
+    task_category: str = Form(default="reading"),
+    raw_text: str | None = Form(default=None),
+    quiz_count: int | None = Form(default=None, ge=1, le=10),
+    file: UploadFile | None = File(default=None),
+):
+    pdf_bytes = await file.read() if file is not None else None
+    result = decompose_study_session(
+        recommended_minutes=recommended_minutes,
+        task_title=task_title,
+        raw_text=raw_text,
+        pdf_bytes=pdf_bytes,
+        task_category=task_category,
+        quiz_count=quiz_count,
+    )
+    return SessionDecomposeResponse(**result)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ import {
   PixelUserIcon,
 } from './PixelIcons';
 import { StatusPill } from './StatusPill';
+import { useSoundEffect } from '../hooks';
 import { LobbyScreen } from '../screens/lobby';
 import {
   CafeRadioWindow,
@@ -22,9 +23,11 @@ import { DRINK_MENU } from '../data/drinks';
 import { CAFE_THEMES } from '../data/themes';
 import type {
   AILogEntry,
+  AudioStrategy,
   DesktopMode,
   DesktopPreferences,
   PreparedStudySession,
+  QuizQuestion,
   RadioStation,
   StudySetupState,
   StudyStep,
@@ -43,58 +46,27 @@ const LOBBY_WINDOWS: Record<WindowId, WindowStatus> = {
   checkout: { isOpen: false, isMinimized: false },
 };
 
-const INITIAL_AI_LOGS: AILogEntry[] = [
-  {
-    id: 'log-seed-1',
-    timestamp: '08:45 PM',
-    taskTitle: 'Algorithms Problem Set 3',
-    recommendedMinutes: 40,
-    audioStrategy: 'deep_focus_ambient',
-    armIndex: 0,
-    confidenceLabel: '0.88 UCB',
-    reason: 'Analytical task + high energy + pour-over caffeine.',
-  },
-  {
-    id: 'log-seed-2',
-    timestamp: '06:15 PM',
-    taskTitle: 'Literature Review Notes',
-    recommendedMinutes: 25,
-    audioStrategy: 'moderate_lofi',
-    armIndex: 1,
-    confidenceLabel: '0.81 UCB',
-    reason: 'Reading mode + moderate tension paired with Oat Matcha.',
-  },
-];
+const AI_LOGS_STORAGE_KEY = 'kopintar_ai_logs_v1';
 
-const BASE_Z_INDEX = 20;
-
-function playCheckoutChime() {
+function loadStoredAiLogs(): AILogEntry[] {
   try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    const ctx = new AudioCtx();
-    const notes = [523.25, 659.25];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.08, ctx.currentTime + idx * 0.14);
-      gain.gain.exponentialRampToValueAtTime(
-        0.001,
-        ctx.currentTime + idx * 0.14 + 0.35
-      );
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + idx * 0.14);
-      osc.stop(ctx.currentTime + idx * 0.14 + 0.36);
-    });
+    const raw = window.localStorage.getItem(AI_LOGS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is AILogEntry =>
+        Boolean(item) &&
+        typeof item.id === 'string' &&
+        typeof item.audioStrategy === 'string' &&
+        typeof item.ucbScore === 'number'
+    );
   } catch {
-    // Ignore if audio context is blocked
+    return [];
   }
 }
+
+const BASE_Z_INDEX = 20;
 
 function formatClock(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -141,7 +113,7 @@ export const DesktopShell: React.FC = () => {
     assignmentFile: null,
     energyLevel: 0.65,
     stressLevel: 0.3,
-    drinkId: 'matcha_latte',
+    drinkId: 'matcha',
   });
   const [quickIntention, setQuickIntention] = useState('');
   const [preparedSession, setPreparedSession] =
@@ -152,11 +124,13 @@ export const DesktopShell: React.FC = () => {
   const [timerRunning, setTimerRunning] = useState(false);
 
   const [steps, setSteps] = useState<StudyStep[]>([]);
+  const [sessionQuiz, setSessionQuiz] = useState<QuizQuestion[]>([]);
   const [notes, setNotes] = useState('');
   const [stationId, setStationId] =
     useState<RadioStation['id']>('moderate_lofi');
-  const [aiLogs, setAiLogs] = useState<AILogEntry[]>(INITIAL_AI_LOGS);
+  const [aiLogs, setAiLogs] = useState<AILogEntry[]>(() => loadStoredAiLogs());
   const [sessionsCompleted, setSessionsCompleted] = useState(0);
+  const { play: playSound } = useSoundEffect();
 
   const selectedDrink = useMemo(
     () => DRINK_MENU.find((d) => d.id === setup.drinkId) ?? DRINK_MENU[0],
@@ -185,7 +159,7 @@ export const DesktopShell: React.FC = () => {
     setTimerRunning(false);
     setSessionsCompleted((c) => c + 1);
     if (preferences.soundChime) {
-      playCheckoutChime();
+      playSound('bell', { volume: 0.7 });
     }
     setMode('checkout');
     setWindows({
@@ -199,7 +173,7 @@ export const DesktopShell: React.FC = () => {
       checkout: { isOpen: true, isMinimized: false },
     });
     bringToFront('checkout');
-  }, [preferences.soundChime, bringToFront]);
+  }, [preferences.soundChime, playSound, bringToFront]);
 
   useEffect(() => {
     if (mode !== 'focus' || !timerRunning) return;
@@ -220,7 +194,11 @@ export const DesktopShell: React.FC = () => {
   }, [mode, timerRunning, enterCheckoutMode]);
 
   const handleBrewPlan = useCallback((session: PreparedStudySession) => {
-    const { setupSnapshot, recommendation } = session;
+    const { setupSnapshot, recommendation, source } = session;
+    const ucbScore =
+      typeof recommendation.ucb_score === 'number'
+        ? recommendation.ucb_score
+        : 0;
     const entry: AILogEntry = {
       id: `log-${Date.now()}`,
       timestamp: formatCurrentTime(),
@@ -228,18 +206,29 @@ export const DesktopShell: React.FC = () => {
       recommendedMinutes: recommendation.recommended_minutes,
       audioStrategy: recommendation.audio_strategy,
       armIndex: recommendation.arm_index,
-      confidenceLabel: '0.86 UCB',
+      ucbScore,
+      allUcbScores: recommendation.all_ucb_scores,
+      source,
       reason: `${setupSnapshot.taskCategory} · Energy ${Math.round(
         setupSnapshot.energyLevel * 100
       )}% · ${setupSnapshot.drink.name}`,
     };
-    setAiLogs((prev) => [entry, ...prev.slice(0, 6)]);
+    setAiLogs((prev) => {
+      const next = [entry, ...prev].slice(0, 20);
+      try {
+        window.localStorage.setItem(AI_LOGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota issues
+      }
+      return next;
+    });
   }, []);
 
   const handleEnterFocus = (
     session: PreparedStudySession,
     plannedSteps: StudyStep[],
-    minutesOverride: number
+    minutesOverride: number,
+    quiz: QuizQuestion[]
   ) => {
     const updatedSession: PreparedStudySession = {
       ...session,
@@ -251,6 +240,7 @@ export const DesktopShell: React.FC = () => {
 
     setPreparedSession(updatedSession);
     setSteps(plannedSteps);
+    setSessionQuiz(quiz);
     setStationId(updatedSession.recommendation.audio_strategy);
     setTotalSeconds(minutesOverride * 60);
     setRemainingSeconds(minutesOverride * 60);
@@ -279,6 +269,38 @@ export const DesktopShell: React.FC = () => {
     });
     bringToFront('timer');
   };
+
+  const handleFeedbackSaved = useCallback(
+    (feedback: {
+      reward: number;
+      label: string;
+      updatedUcb?: number;
+      allUcbScores?: Record<AudioStrategy, number>;
+    }) => {
+      setAiLogs((prev) => {
+        if (prev.length === 0) return prev;
+        const [latest, ...rest] = prev;
+        const updatedLatest: AILogEntry = {
+          ...latest,
+          feedbackLabel: feedback.label,
+          feedbackReward: feedback.reward,
+          updatedUcbScore: feedback.updatedUcb,
+          allUcbScores: feedback.allUcbScores ?? latest.allUcbScores,
+        };
+        const next = [updatedLatest, ...rest];
+        try {
+          window.localStorage.setItem(
+            AI_LOGS_STORAGE_KEY,
+            JSON.stringify(next)
+          );
+        } catch {
+          // Ignore storage quota issues
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const handleReturnToLobby = () => {
     setTimerRunning(false);
@@ -327,6 +349,7 @@ export const DesktopShell: React.FC = () => {
   };
 
   const toggleOrFocusWindow = (id: WindowId) => {
+    playSound('click', { volume: 0.35 });
     const win = windows[id];
     if (!win.isOpen || win.isMinimized) {
       setWindows((prev) => ({
@@ -510,6 +533,14 @@ export const DesktopShell: React.FC = () => {
           favoriteDrink={selectedDrink}
           sessionsCompleted={sessionsCompleted}
           aiLogs={aiLogs}
+          onClearAiLogs={() => {
+            setAiLogs([]);
+            try {
+              window.localStorage.removeItem(AI_LOGS_STORAGE_KEY);
+            } catch {
+              // Ignore storage errors
+            }
+          }}
         />
       )}
 
@@ -547,6 +578,8 @@ export const DesktopShell: React.FC = () => {
           onReturnToLobby={handleReturnToLobby}
           onStartAnotherSprint={handleStartAnotherSprint}
           steps={steps}
+          quiz={sessionQuiz}
+          onFeedbackSaved={handleFeedbackSaved}
           onToggleStep={(id) =>
             setSteps((prev) =>
               prev.map((s) => (s.id === id ? { ...s, done: !s.done } : s))

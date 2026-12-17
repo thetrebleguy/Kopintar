@@ -268,6 +268,18 @@ export const TimerStepsWindow: React.FC<TimerStepsWindowProps> = ({
                   </span>
                 </label>
 
+                {typeof step.durationMinutes === 'number' && (
+                  <span
+                    className="text-[11px] font-bold tabular-nums shrink-0"
+                    style={{
+                      fontFamily: 'var(--font-vt)',
+                      color: 'var(--cafe-ink-muted)',
+                    }}
+                  >
+                    {step.durationMinutes}m
+                  </span>
+                )}
+
                 <button
                   type="button"
                   onClick={() => onRemoveStep(step.id)}

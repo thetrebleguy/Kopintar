@@ -16,12 +16,11 @@ export type AudioStrategy =
   | 'silence_mode';
 
 export type DrinkId =
-  | 'pour_over'
-  | 'matcha_latte'
-  | 'hojicha_tea'
-  | 'chamomile_tea'
-  | 'infused_water'
-  | 'none';
+  | 'coffee'
+  | 'matcha'
+  | 'tea'
+  | 'mineral_water'
+  | 'no_drink';
 
 export interface DrinkOption {
   id: DrinkId;
@@ -56,6 +55,7 @@ export interface SessionRecommendRequest {
   energy_level: number;
   stress_level: number;
   has_caffeine: boolean;
+  caffeine_mg?: number;
 }
 
 export interface SessionRecommendResponse {
@@ -64,6 +64,8 @@ export interface SessionRecommendResponse {
   spotify_tracks: string[];
   hydration_tip: string;
   arm_index: number;
+  ucb_score: number;
+  all_ucb_scores?: Record<AudioStrategy, number>;
   context_vector: number[];
 }
 
@@ -75,6 +77,29 @@ export interface SessionFeedbackRequest {
 
 export interface SessionFeedbackResponse {
   status: string;
+  previous_ucb?: number;
+  updated_ucb?: number;
+  all_ucb_scores?: Record<AudioStrategy, number>;
+}
+
+export interface MicroStep {
+  step_number: number;
+  title: string;
+  duration_minutes: number;
+  summary: string;
+}
+
+export interface QuizQuestion {
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string;
+}
+
+export interface SessionDecomposeResponse {
+  micro_steps: MicroStep[];
+  quiz: QuizQuestion[];
+  source?: 'groq' | 'fallback';
 }
 
 export interface PreparedStudySession {
@@ -114,8 +139,13 @@ export interface AILogEntry {
   recommendedMinutes: number;
   audioStrategy: AudioStrategy;
   armIndex: number;
-  confidenceLabel: string;
+  ucbScore: number;
+  allUcbScores?: Record<AudioStrategy, number>;
+  source: 'backend' | 'preview';
   reason: string;
+  feedbackLabel?: string;
+  feedbackReward?: number;
+  updatedUcbScore?: number;
 }
 
 export interface WindowStatus {
@@ -127,6 +157,8 @@ export interface StudyStep {
   id: string;
   label: string;
   done: boolean;
+  durationMinutes?: number;
+  summary?: string;
 }
 
 export interface DesktopPreferences {

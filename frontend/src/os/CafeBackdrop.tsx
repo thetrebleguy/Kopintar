@@ -1,6 +1,7 @@
 import React from 'react';
-import theme1Gif from '../assets/theme1.gif';
 import type { CafeThemeId } from '../types';
+
+const THEME1_WALLPAPER = '/assets/images/theme1.gif';
 
 interface CafeBackdropProps {
   theme: CafeThemeId;
@@ -38,7 +39,7 @@ export const CafeBackdrop: React.FC<CafeBackdropProps> = ({
     >
       {showCafeScene && (
         <img
-          src={theme1Gif}
+          src={THEME1_WALLPAPER}
           alt=""
           className="w-full h-full object-cover"
           style={{
