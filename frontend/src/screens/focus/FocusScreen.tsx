@@ -2,6 +2,7 @@ import React from 'react';
 import { TimerStepsWindow } from './TimerStepsWindow';
 import { QuizCheckoutWindow } from './QuizCheckoutWindow';
 import type {
+  AudioStrategy,
   DesktopMode,
   PreparedStudySession,
   QuizQuestion,
@@ -30,6 +31,12 @@ interface FocusScreenProps {
   onStartAnotherSprint: () => void;
   steps: StudyStep[];
   quiz: QuizQuestion[];
+  onFeedbackSaved?: (feedback: {
+    reward: number;
+    label: string;
+    updatedUcb?: number;
+    allUcbScores?: Record<AudioStrategy, number>;
+  }) => void;
   onToggleStep: (id: string) => void;
   onAddStep: (label: string) => void;
   onRemoveStep: (id: string) => void;
@@ -55,6 +62,7 @@ export const FocusScreen: React.FC<FocusScreenProps> = ({
   onStartAnotherSprint,
   steps,
   quiz,
+  onFeedbackSaved,
   onToggleStep,
   onAddStep,
   onRemoveStep,
@@ -101,6 +109,7 @@ export const FocusScreen: React.FC<FocusScreenProps> = ({
           focusedSeconds={focusedSeconds}
           steps={steps}
           quiz={quiz}
+          onFeedbackSaved={onFeedbackSaved}
           onReturnToLobby={onReturnToLobby}
           onStartAnotherSprint={onStartAnotherSprint}
         />

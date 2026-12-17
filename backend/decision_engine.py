@@ -45,9 +45,17 @@ class LinUCB:
         self.A = [np.identity(n_features) for _ in range(n_arms)]
         self.b = [np.zeros((n_features, 1)) for _ in range(n_arms)]
 
+    def score_arm(self, arm: int, context: np.ndarray) -> float:
+        x = np.asarray(context, dtype=float).reshape(-1, 1)
+        A_inv = np.linalg.inv(self.A[arm])
+        theta = A_inv @ self.b[arm]
+        mean_est = float((theta.T @ x)[0, 0])
+        bonus = float(self.alpha * np.sqrt((x.T @ A_inv @ x)[0, 0]))
+        return round(mean_est + bonus, 4)
+
     def select_arm_with_score(
         self, context: np.ndarray, explore: bool = True
-    ) -> tuple[int, float]:
+    ) -> tuple[int, float, dict[str, float]]:
         x = np.asarray(context, dtype=float).reshape(-1, 1)
         p_values = []
         ucb_scores = []
@@ -60,10 +68,21 @@ class LinUCB:
             ucb_scores.append(ucb)
             p_values.append(ucb if explore else mean_est)
         best_arm = int(np.argmax(p_values))
-        return best_arm, round(float(ucb_scores[best_arm]), 4)
+        all_scores = {
+            ACTIONS[idx]: round(float(score), 4)
+            for idx, score in enumerate(ucb_scores)
+            if idx < len(ACTIONS)
+        }
+        return best_arm, round(float(ucb_scores[best_arm]), 4), all_scores
+
+    def score_all_arms(self, context: np.ndarray) -> dict[str, float]:
+        return {
+            ACTIONS[idx]: self.score_arm(idx, context)
+            for idx in range(min(self.n_arms, len(ACTIONS)))
+        }
 
     def select_arm(self, context: np.ndarray, explore: bool = True) -> int:
-        arm_index, _ = self.select_arm_with_score(context, explore=explore)
+        arm_index, _, _ = self.select_arm_with_score(context, explore=explore)
         return arm_index
 
     def update(self, arm: int, context: np.ndarray, reward: float):

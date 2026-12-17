@@ -23,6 +23,7 @@ import { DRINK_MENU } from '../data/drinks';
 import { CAFE_THEMES } from '../data/themes';
 import type {
   AILogEntry,
+  AudioStrategy,
   DesktopMode,
   DesktopPreferences,
   PreparedStudySession,
@@ -45,28 +46,25 @@ const LOBBY_WINDOWS: Record<WindowId, WindowStatus> = {
   checkout: { isOpen: false, isMinimized: false },
 };
 
-const INITIAL_AI_LOGS: AILogEntry[] = [
-  {
-    id: 'log-seed-1',
-    timestamp: '08:45 PM',
-    taskTitle: 'Algorithms Problem Set 3',
-    recommendedMinutes: 40,
-    audioStrategy: 'deep_focus_ambient',
-    armIndex: 0,
-    confidenceLabel: '0.88 UCB',
-    reason: 'Analytical task + high energy + pour-over caffeine.',
-  },
-  {
-    id: 'log-seed-2',
-    timestamp: '06:15 PM',
-    taskTitle: 'Literature Review Notes',
-    recommendedMinutes: 25,
-    audioStrategy: 'moderate_lofi',
-    armIndex: 1,
-    confidenceLabel: '0.81 UCB',
-    reason: 'Reading mode + moderate tension paired with Oat Matcha.',
-  },
-];
+const AI_LOGS_STORAGE_KEY = 'kopintar_ai_logs_v1';
+
+function loadStoredAiLogs(): AILogEntry[] {
+  try {
+    const raw = window.localStorage.getItem(AI_LOGS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is AILogEntry =>
+        Boolean(item) &&
+        typeof item.id === 'string' &&
+        typeof item.audioStrategy === 'string' &&
+        typeof item.ucbScore === 'number'
+    );
+  } catch {
+    return [];
+  }
+}
 
 const BASE_Z_INDEX = 20;
 
@@ -130,7 +128,7 @@ export const DesktopShell: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [stationId, setStationId] =
     useState<RadioStation['id']>('moderate_lofi');
-  const [aiLogs, setAiLogs] = useState<AILogEntry[]>(INITIAL_AI_LOGS);
+  const [aiLogs, setAiLogs] = useState<AILogEntry[]>(() => loadStoredAiLogs());
   const [sessionsCompleted, setSessionsCompleted] = useState(0);
   const { play: playSound } = useSoundEffect();
 
@@ -197,10 +195,10 @@ export const DesktopShell: React.FC = () => {
 
   const handleBrewPlan = useCallback((session: PreparedStudySession) => {
     const { setupSnapshot, recommendation, source } = session;
-    const score =
+    const ucbScore =
       typeof recommendation.ucb_score === 'number'
-        ? recommendation.ucb_score.toFixed(3)
-        : '0.000';
+        ? recommendation.ucb_score
+        : 0;
     const entry: AILogEntry = {
       id: `log-${Date.now()}`,
       timestamp: formatCurrentTime(),
@@ -208,13 +206,22 @@ export const DesktopShell: React.FC = () => {
       recommendedMinutes: recommendation.recommended_minutes,
       audioStrategy: recommendation.audio_strategy,
       armIndex: recommendation.arm_index,
-      confidenceLabel:
-        source === 'backend' ? `${score} UCB` : `${score} UCB (local)`,
+      ucbScore,
+      allUcbScores: recommendation.all_ucb_scores,
+      source,
       reason: `${setupSnapshot.taskCategory} · Energy ${Math.round(
         setupSnapshot.energyLevel * 100
       )}% · ${setupSnapshot.drink.name}`,
     };
-    setAiLogs((prev) => [entry, ...prev.slice(0, 6)]);
+    setAiLogs((prev) => {
+      const next = [entry, ...prev].slice(0, 20);
+      try {
+        window.localStorage.setItem(AI_LOGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota issues
+      }
+      return next;
+    });
   }, []);
 
   const handleEnterFocus = (
@@ -262,6 +269,38 @@ export const DesktopShell: React.FC = () => {
     });
     bringToFront('timer');
   };
+
+  const handleFeedbackSaved = useCallback(
+    (feedback: {
+      reward: number;
+      label: string;
+      updatedUcb?: number;
+      allUcbScores?: Record<AudioStrategy, number>;
+    }) => {
+      setAiLogs((prev) => {
+        if (prev.length === 0) return prev;
+        const [latest, ...rest] = prev;
+        const updatedLatest: AILogEntry = {
+          ...latest,
+          feedbackLabel: feedback.label,
+          feedbackReward: feedback.reward,
+          updatedUcbScore: feedback.updatedUcb,
+          allUcbScores: feedback.allUcbScores ?? latest.allUcbScores,
+        };
+        const next = [updatedLatest, ...rest];
+        try {
+          window.localStorage.setItem(
+            AI_LOGS_STORAGE_KEY,
+            JSON.stringify(next)
+          );
+        } catch {
+          // Ignore storage quota issues
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const handleReturnToLobby = () => {
     setTimerRunning(false);
@@ -494,6 +533,14 @@ export const DesktopShell: React.FC = () => {
           favoriteDrink={selectedDrink}
           sessionsCompleted={sessionsCompleted}
           aiLogs={aiLogs}
+          onClearAiLogs={() => {
+            setAiLogs([]);
+            try {
+              window.localStorage.removeItem(AI_LOGS_STORAGE_KEY);
+            } catch {
+              // Ignore storage errors
+            }
+          }}
         />
       )}
 
@@ -532,6 +579,7 @@ export const DesktopShell: React.FC = () => {
           onStartAnotherSprint={handleStartAnotherSprint}
           steps={steps}
           quiz={sessionQuiz}
+          onFeedbackSaved={handleFeedbackSaved}
           onToggleStep={(id) =>
             setSteps((prev) =>
               prev.map((s) => (s.id === id ? { ...s, done: !s.done } : s))

@@ -246,13 +246,27 @@ export function buildLocalSessionPreview(
     payload.has_caffeine ? 1 : 0,
   ];
 
+  const all_ucb_scores: Record<AudioStrategy, number> = {
+    deep_focus_ambient: Number(
+      (payload.task_category === 'analytical' ? 0.82 : 0.71 - stress * 0.05).toFixed(4)
+    ),
+    moderate_lofi: Number(
+      (0.76 - stress * 0.08 + (payload.energy_level - 0.5) * 0.06).toFixed(4)
+    ),
+    energetic_instrumental: Number(
+      (payload.energy_level < 0.4 ? 0.79 : 0.54).toFixed(4)
+    ),
+    silence_mode: Number((stress >= 0.72 ? 0.86 : 0.62 + stress * 0.15).toFixed(4)),
+  };
+
   return {
     recommended_minutes,
     audio_strategy,
     spotify_tracks: [],
     hydration_tip,
     arm_index,
-    ucb_score: Number((0.78 - stress * 0.12 + (payload.energy_level - 0.5) * 0.08).toFixed(4)),
+    ucb_score: all_ucb_scores[audio_strategy],
+    all_ucb_scores,
     context_vector,
   };
 }

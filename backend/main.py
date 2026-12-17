@@ -147,6 +147,7 @@ class SessionRecommendResponse(BaseModel):
     hydration_tip: str
     arm_index: int
     ucb_score: float
+    all_ucb_scores: dict[str, float]
     context_vector: list[float]
 
 
@@ -158,6 +159,9 @@ class SessionFeedbackRequest(BaseModel):
 
 class SessionFeedbackResponse(BaseModel):
     status: str
+    previous_ucb: float | None = None
+    updated_ucb: float | None = None
+    all_ucb_scores: dict[str, float] | None = None
 
 
 class MicroStep(BaseModel):
@@ -232,7 +236,9 @@ def recommend_session(payload: SessionRecommendRequest):
     )
 
     with _model_lock:
-        arm_index, ucb_score = model.select_arm_with_score(context, explore=False)
+        arm_index, ucb_score, all_ucb_scores = model.select_arm_with_score(
+            context, explore=False
+        )
 
     audio_strategy = ACTIONS[arm_index]
     recommended_minutes = calculate_dynamic_duration(
@@ -267,6 +273,7 @@ def recommend_session(payload: SessionRecommendRequest):
         hydration_tip=hydration_tip,
         arm_index=arm_index,
         ucb_score=ucb_score,
+        all_ucb_scores=all_ucb_scores,
         context_vector=context.tolist(),
     )
 
@@ -287,11 +294,19 @@ def submit_session_feedback(payload: SessionFeedbackRequest):
 
     context = np.asarray(payload.context_vector, dtype=float)
     with _model_lock:
+        previous_ucb = model.score_arm(payload.arm_index, context)
         model.update(payload.arm_index, context, payload.reward)
+        updated_ucb = model.score_arm(payload.arm_index, context)
+        all_ucb_scores = model.score_all_arms(context)
         with open(MODEL_PATH, "wb") as f:
             pickle.dump(model, f)
 
-    return SessionFeedbackResponse(status="updated")
+    return SessionFeedbackResponse(
+        status="updated",
+        previous_ucb=previous_ucb,
+        updated_ucb=updated_ucb,
+        all_ucb_scores=all_ucb_scores,
+    )
 
 
 @app.post(

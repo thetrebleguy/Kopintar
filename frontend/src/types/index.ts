@@ -65,6 +65,7 @@ export interface SessionRecommendResponse {
   hydration_tip: string;
   arm_index: number;
   ucb_score: number;
+  all_ucb_scores?: Record<AudioStrategy, number>;
   context_vector: number[];
 }
 
@@ -76,6 +77,9 @@ export interface SessionFeedbackRequest {
 
 export interface SessionFeedbackResponse {
   status: string;
+  previous_ucb?: number;
+  updated_ucb?: number;
+  all_ucb_scores?: Record<AudioStrategy, number>;
 }
 
 export interface MicroStep {
@@ -135,8 +139,13 @@ export interface AILogEntry {
   recommendedMinutes: number;
   audioStrategy: AudioStrategy;
   armIndex: number;
-  confidenceLabel: string;
+  ucbScore: number;
+  allUcbScores?: Record<AudioStrategy, number>;
+  source: 'backend' | 'preview';
   reason: string;
+  feedbackLabel?: string;
+  feedbackReward?: number;
+  updatedUcbScore?: number;
 }
 
 export interface WindowStatus {

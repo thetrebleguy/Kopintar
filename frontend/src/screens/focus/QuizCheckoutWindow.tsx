@@ -5,7 +5,13 @@ import {
   PixelReceiptIcon,
   RetroWindow,
 } from '../../os';
-import type { PreparedStudySession, QuizQuestion, StudyStep } from '../../types';
+import { submitSessionFeedback } from '../../services/api';
+import type {
+  AudioStrategy,
+  PreparedStudySession,
+  QuizQuestion,
+  StudyStep,
+} from '../../types';
 
 interface QuizCheckoutWindowProps {
   isOpen: boolean;
@@ -19,14 +25,20 @@ interface QuizCheckoutWindowProps {
   focusedSeconds: number;
   steps: StudyStep[];
   quiz: QuizQuestion[];
+  onFeedbackSaved?: (feedback: {
+    reward: number;
+    label: string;
+    updatedUcb?: number;
+    allUcbScores?: Record<AudioStrategy, number>;
+  }) => void;
   onReturnToLobby: () => void;
   onStartAnotherSprint: () => void;
 }
 
 const FLOW_OPTIONS = [
-  { id: 'struggled', label: 'Struggled' },
-  { id: 'steady', label: 'Steady' },
-  { id: 'flow', label: 'In the Flow' },
+  { id: 'struggled', label: 'Struggled', reward: 0.25 },
+  { id: 'steady', label: 'Steady', reward: 0.65 },
+  { id: 'flow', label: 'In the Flow', reward: 1.0 },
 ] as const;
 
 function formatMinutesSpent(seconds: number): string {
@@ -46,25 +58,71 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
   focusedSeconds,
   steps,
   quiz,
+  onFeedbackSaved,
   onReturnToLobby,
   onStartAnotherSprint,
 }) => {
   const [flowRating, setFlowRating] = useState<'struggled' | 'steady' | 'flow'>('steady');
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [takeaway, setTakeaway] = useState('');
-  const [savedReceipt, setSavedReceipt] = useState(false);
+  const [savingFeedback, setSavingFeedback] = useState(false);
+  const [savedMessage, setSavedMessage] = useState<string | null>(null);
 
   const completedSteps = steps.filter((s) => s.done).length;
-  const { setupSnapshot } = session;
+  const { setupSnapshot, recommendation, source } = session;
 
   const answeredCount = Object.keys(selectedAnswers).length;
   const correctCount = quiz.reduce((acc, q, idx) => {
     return selectedAnswers[idx] === q.correct_index ? acc + 1 : acc;
   }, 0);
 
-  const handleConfirmCheckout = (e: React.FormEvent) => {
+  const handleConfirmCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavedReceipt(true);
+    const chosenFlow =
+      FLOW_OPTIONS.find((opt) => opt.id === flowRating) ?? FLOW_OPTIONS[1];
+
+    if (source !== 'backend') {
+      setSavedMessage(
+        `Receipt saved locally (${chosenFlow.label}, reward ${chosenFlow.reward}). Start backend for live LinUCB updates.`
+      );
+      onFeedbackSaved?.({
+        reward: chosenFlow.reward,
+        label: chosenFlow.label,
+      });
+      return;
+    }
+
+    setSavingFeedback(true);
+    setSavedMessage(null);
+    try {
+      const res = await submitSessionFeedback({
+        context_vector: recommendation.context_vector,
+        arm_index: recommendation.arm_index,
+        reward: chosenFlow.reward,
+      });
+
+      const deltaNote =
+        typeof res.previous_ucb === 'number' &&
+        typeof res.updated_ucb === 'number'
+          ? ` (UCB ${res.previous_ucb.toFixed(4)} → ${res.updated_ucb.toFixed(4)})`
+          : '';
+
+      setSavedMessage(
+        `LinUCB updated for Arm #${recommendation.arm_index}${deltaNote}`
+      );
+      onFeedbackSaved?.({
+        reward: chosenFlow.reward,
+        label: chosenFlow.label,
+        updatedUcb: res.updated_ucb,
+        allUcbScores: res.all_ucb_scores,
+      });
+    } catch {
+      setSavedMessage(
+        'Saved locally—could not reach /api/session/feedback right now.'
+      );
+    } finally {
+      setSavingFeedback(false);
+    }
   };
 
   return (
@@ -169,7 +227,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
                                 ...prev,
                                 [qIdx]: optIdx,
                               }));
-                              setSavedReceipt(false);
+                              setSavedMessage(null);
                             }}
                             className="text-left px-2.5 py-1.5 border text-[11px] leading-snug cursor-pointer transition-colors"
                             style={{
@@ -219,7 +277,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
                   type="button"
                   onClick={() => {
                     setFlowRating(opt.id);
-                    setSavedReceipt(false);
+                    setSavedMessage(null);
                   }}
                   className="px-2.5 py-1 border-2 text-[11px] font-medium cursor-pointer"
                   style={{
@@ -251,7 +309,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
             value={takeaway}
             onChange={(e) => {
               setTakeaway(e.target.value);
-              setSavedReceipt(false);
+              setSavedMessage(null);
             }}
             placeholder="What clicked, or what's next?"
             className="w-full px-3 py-1.5 border-2 text-xs focus:outline-none"
@@ -263,12 +321,12 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
           />
         </div>
 
-        {savedReceipt && (
+        {savedMessage && (
           <p
             className="text-[11px] font-semibold"
             style={{ color: 'var(--cafe-matcha)' }}
           >
-            Receipt stamped! Enjoy your break.
+            {savedMessage}
           </p>
         )}
 
@@ -289,13 +347,14 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="submit"
-              className="retro-btn px-3 py-1.5 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer"
+              disabled={savingFeedback}
+              className="retro-btn px-3 py-1.5 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer disabled:opacity-60"
               style={{
                 fontFamily: 'var(--font-pixel)',
                 backgroundColor: 'var(--cafe-matcha)',
               }}
             >
-              Save
+              {savingFeedback ? 'Saving...' : 'Save'}
             </button>
             <button
               type="button"
