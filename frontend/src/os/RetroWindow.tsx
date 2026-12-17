@@ -19,6 +19,7 @@ export interface RetroWindowProps {
   canClose?: boolean;
   badge?: string;
   headerExtra?: React.ReactNode;
+  footer?: React.ReactNode;
   className?: string;
   bodyClassName?: string;
   children: React.ReactNode;
@@ -45,6 +46,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
   canClose = true,
   badge,
   headerExtra,
+  footer,
   className = 'w-[90vw] max-w-[400px]',
   bodyClassName = '',
   children,
@@ -268,10 +270,22 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
 
       {/* Compact, Airy Window Body (~80% scale) */}
       <div
-        className={`max-h-[calc(100vh-88px)] overflow-y-auto pixel-scroll p-4 sm:p-5 ${bodyClassName}`}
+        className={`${
+          footer ? 'max-h-[calc(100vh-146px)]' : 'max-h-[calc(100vh-88px)]'
+        } overflow-y-auto pixel-scroll p-4 sm:p-5 ${bodyClassName}`}
       >
         {children}
       </div>
+
+      {/* Optional Sticky Window Footer */}
+      {footer && (
+        <footer
+          className="shrink-0 px-4 py-2.5 border-t border-[var(--cafe-divider)]"
+          style={{ backgroundColor: 'var(--cafe-surface)' }}
+        >
+          {footer}
+        </footer>
+      )}
     </section>
   );
 };

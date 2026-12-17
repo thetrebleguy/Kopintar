@@ -1,6 +1,7 @@
 import type {
   AudioStrategy,
   HealthStatus,
+  SessionDecomposeResponse,
   SessionFeedbackRequest,
   SessionFeedbackResponse,
   SessionRecommendRequest,
@@ -38,6 +39,38 @@ export async function requestSessionRecommendation(
   return response.json();
 }
 
+export async function requestSessionDecompose(params: {
+  recommendedMinutes: number;
+  taskTitle: string;
+  taskCategory?: TaskCategory;
+  rawText?: string;
+  file?: File | null;
+}): Promise<SessionDecomposeResponse> {
+  const formData = new FormData();
+  formData.append('recommended_minutes', String(params.recommendedMinutes));
+  formData.append('task_title', params.taskTitle);
+  if (params.taskCategory) {
+    formData.append('task_category', params.taskCategory);
+  }
+  if (params.rawText?.trim()) {
+    formData.append('raw_text', params.rawText.trim());
+  }
+  if (params.file) {
+    formData.append('file', params.file);
+  }
+
+  const response = await fetch(`${BACKEND_URL}/api/session/decompose`, {
+    method: 'POST',
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Session decompose request failed (${response.status})`);
+  }
+
+  return response.json();
+}
+
 export async function submitSessionFeedback(
   payload: SessionFeedbackRequest
 ): Promise<SessionFeedbackResponse> {
@@ -54,6 +87,79 @@ export async function submitSessionFeedback(
   }
 
   return response.json();
+}
+
+export function buildLocalDecomposePreview(
+  recommendedMinutes: number,
+  taskTitle: string
+): SessionDecomposeResponse {
+  const safeTotal = Math.max(3, Math.round(recommendedMinutes));
+  const step1 = Math.max(1, Math.round(safeTotal * 0.2));
+  const step3 = Math.max(1, Math.round(safeTotal * 0.2));
+  const step2 = Math.max(1, safeTotal - step1 - step3);
+
+  return {
+    micro_steps: [
+      {
+        step_number: 1,
+        title: `Preview scope for ${taskTitle}`,
+        duration_minutes: step1,
+        summary: 'Identify key headings, terms, and your target finish line.',
+      },
+      {
+        step_number: 2,
+        title: `Deep focus sprint on ${taskTitle}`,
+        duration_minutes: step2,
+        summary: 'Work steadily through core concepts or exercises.',
+      },
+      {
+        step_number: 3,
+        title: 'Active recall & 2-line summary',
+        duration_minutes: step3,
+        summary: 'Close notes and summarize what clicked from memory.',
+      },
+    ],
+    quiz: [
+      {
+        question: `Which strategy best reinforces what you studied in "${taskTitle}"?`,
+        options: [
+          'Re-reading passively without testing yourself',
+          'Recalling key ideas from memory before checking notes',
+          'Skipping the summary completely',
+          'Copying text word-for-word',
+        ],
+        correct_index: 1,
+        explanation:
+          'Active recall strengthens memory retrieval far more effectively than passive re-reading.',
+      },
+      {
+        question: 'Why start with a short preview milestone before deep work?',
+        options: [
+          'To map out key terms and objectives before diving in',
+          'To avoid taking notes',
+          'To skip difficult sections',
+          'To stretch the timer without a goal',
+        ],
+        correct_index: 0,
+        explanation:
+          'A quick scope preview lowers friction and keeps the deep work block focused.',
+      },
+      {
+        question:
+          'What should you do when you hit a confusing concept mid-session?',
+        options: [
+          'Stop the session right away',
+          'Jot the exact question in Quick Notes and test a concrete example',
+          'Ignore it and move to unrelated material',
+          'Only highlight the page number',
+        ],
+        correct_index: 1,
+        explanation:
+          'Pinpointing the exact question turns confusion into an actionable check.',
+      },
+    ],
+    source: 'fallback',
+  };
 }
 
 /**
@@ -90,7 +196,14 @@ export function buildLocalSessionPreview(
   const stress = Math.min(1, Math.max(0, payload.stress_level));
   const base = BASE_MINUTES[payload.task_category] ?? 30;
 
-  const caffeineBoost = payload.has_caffeine ? 6 * (1 - 0.35 * stress) : 0;
+  const resolvedMg =
+    payload.caffeine_mg !== undefined
+      ? Math.min(300, Math.max(0, payload.caffeine_mg))
+      : payload.has_caffeine
+      ? 80
+      : 0;
+  const caffeineFactor = Math.min(1.25, resolvedMg / 80);
+  const caffeineBoost = 6 * caffeineFactor * (1 - 0.35 * stress);
   const rawMinutes = base - fatigue * 14 - stress * 10 + caffeineBoost;
   const recommended_minutes = Math.max(15, Math.min(50, Math.round(rawMinutes)));
 
@@ -139,6 +252,7 @@ export function buildLocalSessionPreview(
     spotify_tracks: [],
     hydration_tip,
     arm_index,
+    ucb_score: Number((0.78 - stress * 0.12 + (payload.energy_level - 0.5) * 0.08).toFixed(4)),
     context_vector,
   };
 }

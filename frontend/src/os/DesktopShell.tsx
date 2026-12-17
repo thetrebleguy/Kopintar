@@ -12,6 +12,7 @@ import {
   PixelUserIcon,
 } from './PixelIcons';
 import { StatusPill } from './StatusPill';
+import { useSoundEffect } from '../hooks';
 import { LobbyScreen } from '../screens/lobby';
 import {
   CafeRadioWindow,
@@ -25,6 +26,7 @@ import type {
   DesktopMode,
   DesktopPreferences,
   PreparedStudySession,
+  QuizQuestion,
   RadioStation,
   StudySetupState,
   StudyStep,
@@ -67,34 +69,6 @@ const INITIAL_AI_LOGS: AILogEntry[] = [
 ];
 
 const BASE_Z_INDEX = 20;
-
-function playCheckoutChime() {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    const ctx = new AudioCtx();
-    const notes = [523.25, 659.25];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.08, ctx.currentTime + idx * 0.14);
-      gain.gain.exponentialRampToValueAtTime(
-        0.001,
-        ctx.currentTime + idx * 0.14 + 0.35
-      );
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + idx * 0.14);
-      osc.stop(ctx.currentTime + idx * 0.14 + 0.36);
-    });
-  } catch {
-    // Ignore if audio context is blocked
-  }
-}
 
 function formatClock(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -141,7 +115,7 @@ export const DesktopShell: React.FC = () => {
     assignmentFile: null,
     energyLevel: 0.65,
     stressLevel: 0.3,
-    drinkId: 'matcha_latte',
+    drinkId: 'matcha',
   });
   const [quickIntention, setQuickIntention] = useState('');
   const [preparedSession, setPreparedSession] =
@@ -152,11 +126,13 @@ export const DesktopShell: React.FC = () => {
   const [timerRunning, setTimerRunning] = useState(false);
 
   const [steps, setSteps] = useState<StudyStep[]>([]);
+  const [sessionQuiz, setSessionQuiz] = useState<QuizQuestion[]>([]);
   const [notes, setNotes] = useState('');
   const [stationId, setStationId] =
     useState<RadioStation['id']>('moderate_lofi');
   const [aiLogs, setAiLogs] = useState<AILogEntry[]>(INITIAL_AI_LOGS);
   const [sessionsCompleted, setSessionsCompleted] = useState(0);
+  const { play: playSound } = useSoundEffect();
 
   const selectedDrink = useMemo(
     () => DRINK_MENU.find((d) => d.id === setup.drinkId) ?? DRINK_MENU[0],
@@ -185,7 +161,7 @@ export const DesktopShell: React.FC = () => {
     setTimerRunning(false);
     setSessionsCompleted((c) => c + 1);
     if (preferences.soundChime) {
-      playCheckoutChime();
+      playSound('bell', { volume: 0.7 });
     }
     setMode('checkout');
     setWindows({
@@ -199,7 +175,7 @@ export const DesktopShell: React.FC = () => {
       checkout: { isOpen: true, isMinimized: false },
     });
     bringToFront('checkout');
-  }, [preferences.soundChime, bringToFront]);
+  }, [preferences.soundChime, playSound, bringToFront]);
 
   useEffect(() => {
     if (mode !== 'focus' || !timerRunning) return;
@@ -220,7 +196,11 @@ export const DesktopShell: React.FC = () => {
   }, [mode, timerRunning, enterCheckoutMode]);
 
   const handleBrewPlan = useCallback((session: PreparedStudySession) => {
-    const { setupSnapshot, recommendation } = session;
+    const { setupSnapshot, recommendation, source } = session;
+    const score =
+      typeof recommendation.ucb_score === 'number'
+        ? recommendation.ucb_score.toFixed(3)
+        : '0.000';
     const entry: AILogEntry = {
       id: `log-${Date.now()}`,
       timestamp: formatCurrentTime(),
@@ -228,7 +208,8 @@ export const DesktopShell: React.FC = () => {
       recommendedMinutes: recommendation.recommended_minutes,
       audioStrategy: recommendation.audio_strategy,
       armIndex: recommendation.arm_index,
-      confidenceLabel: '0.86 UCB',
+      confidenceLabel:
+        source === 'backend' ? `${score} UCB` : `${score} UCB (local)`,
       reason: `${setupSnapshot.taskCategory} · Energy ${Math.round(
         setupSnapshot.energyLevel * 100
       )}% · ${setupSnapshot.drink.name}`,
@@ -239,7 +220,8 @@ export const DesktopShell: React.FC = () => {
   const handleEnterFocus = (
     session: PreparedStudySession,
     plannedSteps: StudyStep[],
-    minutesOverride: number
+    minutesOverride: number,
+    quiz: QuizQuestion[]
   ) => {
     const updatedSession: PreparedStudySession = {
       ...session,
@@ -251,6 +233,7 @@ export const DesktopShell: React.FC = () => {
 
     setPreparedSession(updatedSession);
     setSteps(plannedSteps);
+    setSessionQuiz(quiz);
     setStationId(updatedSession.recommendation.audio_strategy);
     setTotalSeconds(minutesOverride * 60);
     setRemainingSeconds(minutesOverride * 60);
@@ -327,6 +310,7 @@ export const DesktopShell: React.FC = () => {
   };
 
   const toggleOrFocusWindow = (id: WindowId) => {
+    playSound('click', { volume: 0.35 });
     const win = windows[id];
     if (!win.isOpen || win.isMinimized) {
       setWindows((prev) => ({
@@ -547,6 +531,7 @@ export const DesktopShell: React.FC = () => {
           onReturnToLobby={handleReturnToLobby}
           onStartAnotherSprint={handleStartAnotherSprint}
           steps={steps}
+          quiz={sessionQuiz}
           onToggleStep={(id) =>
             setSteps((prev) =>
               prev.map((s) => (s.id === id ? { ...s, done: !s.done } : s))

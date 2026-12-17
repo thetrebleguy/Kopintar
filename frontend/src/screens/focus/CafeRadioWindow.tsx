@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PixelRadioIcon, RetroWindow } from '../../os';
 import { RADIO_STATIONS } from '../../data/themes';
+import { useSoundEffect } from '../../hooks';
 import type { RadioStation } from '../../types';
 
 interface CafeRadioWindowProps {
@@ -33,12 +34,14 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
   const gainRef = useRef<GainNode | null>(null);
   const oscRef = useRef<OscillatorNode | null>(null);
   const volumeRef = useRef<number>(volume);
+  const { play: playSound, stopAll: stopAudioFiles, setVolume: setAudioVolume } =
+    useSoundEffect();
 
   const activeStation =
     RADIO_STATIONS.find((s) => s.id === selectedStationId) ??
     RADIO_STATIONS[0];
 
-  const stopSynth = () => {
+  const stopSynth = useCallback(() => {
     if (oscRef.current) {
       try {
         oscRef.current.stop();
@@ -52,14 +55,10 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
       gainRef.current.disconnect();
       gainRef.current = null;
     }
-  };
+  }, []);
 
-  useEffect(() => {
-    if (!isPlaying || activeStation.toneHz === 0) {
-      stopSynth();
-      return;
-    }
-
+  const startSynth = useCallback((toneHz: number) => {
+    if (toneHz === 0) return;
     try {
       const AudioCtx =
         window.AudioContext ||
@@ -79,7 +78,7 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
       const gain = ctx.createGain();
 
       osc.type = 'sine';
-      osc.frequency.value = activeStation.toneHz;
+      osc.frequency.value = toneHz;
       filter.type = 'lowpass';
       filter.frequency.value = 340;
       gain.gain.value = (volumeRef.current / 100) * 0.04;
@@ -94,27 +93,57 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
     } catch {
       // Browser audio context unavailable
     }
+  }, [stopSynth]);
+
+  useEffect(() => {
+    if (!isPlaying || activeStation.toneHz === 0) {
+      stopAudioFiles();
+      stopSynth();
+      return;
+    }
+
+    stopAudioFiles();
+    stopSynth();
+
+    const soundKey = activeStation.id === 'vinyl_rain' ? 'rain' : 'cafe';
+    playSound(soundKey, {
+      loop: true,
+      volume: volumeRef.current / 100,
+      onFallback: () => startSynth(activeStation.toneHz),
+    });
 
     return () => {
+      stopAudioFiles();
       stopSynth();
     };
-  }, [isPlaying, activeStation.toneHz]);
+  }, [
+    isPlaying,
+    activeStation.id,
+    activeStation.toneHz,
+    playSound,
+    stopAudioFiles,
+    startSynth,
+    stopSynth,
+  ]);
 
   useEffect(() => {
     volumeRef.current = volume;
+    setAudioVolume('cafe', volume / 100);
+    setAudioVolume('rain', volume / 100);
     if (gainRef.current) {
       gainRef.current.gain.value = (volume / 100) * 0.04;
     }
-  }, [volume]);
+  }, [volume, setAudioVolume]);
 
   useEffect(() => {
     return () => {
+      stopAudioFiles();
       stopSynth();
       if (audioCtxRef.current) {
         void audioCtxRef.current.close();
       }
     };
-  }, []);
+  }, [stopAudioFiles, stopSynth]);
 
   const isMutedStation = activeStation.toneHz === 0;
 

@@ -45,16 +45,26 @@ class LinUCB:
         self.A = [np.identity(n_features) for _ in range(n_arms)]
         self.b = [np.zeros((n_features, 1)) for _ in range(n_arms)]
 
-    def select_arm(self, context: np.ndarray, explore: bool = True) -> int:
+    def select_arm_with_score(
+        self, context: np.ndarray, explore: bool = True
+    ) -> tuple[int, float]:
         x = np.asarray(context, dtype=float).reshape(-1, 1)
         p_values = []
+        ucb_scores = []
         for arm in range(self.n_arms):
             A_inv = np.linalg.inv(self.A[arm])
             theta = A_inv @ self.b[arm]
-            bonus = (self.alpha * np.sqrt(x.T @ A_inv @ x)) if explore else 0.0
-            p = (theta.T @ x) + bonus
-            p_values.append(float(p[0, 0]))
-        return int(np.argmax(p_values))
+            mean_est = float((theta.T @ x)[0, 0])
+            bonus = float(self.alpha * np.sqrt((x.T @ A_inv @ x)[0, 0]))
+            ucb = mean_est + bonus
+            ucb_scores.append(ucb)
+            p_values.append(ucb if explore else mean_est)
+        best_arm = int(np.argmax(p_values))
+        return best_arm, round(float(ucb_scores[best_arm]), 4)
+
+    def select_arm(self, context: np.ndarray, explore: bool = True) -> int:
+        arm_index, _ = self.select_arm_with_score(context, explore=explore)
+        return arm_index
 
     def update(self, arm: int, context: np.ndarray, reward: float):
         x = np.asarray(context, dtype=float).reshape(-1, 1)
@@ -103,9 +113,10 @@ def calculate_dynamic_duration(
     task_category: str,
     fatigue: float,
     stress: float,
-    has_caffeine: bool,
+    has_caffeine: bool = False,
+    caffeine_mg: float | None = None,
 ) -> int:
-    """Compute session duration in minutes (clamped to [15, 50]) from cognitive load, fatigue/stress, and caffeine."""
+    """Compute session duration in minutes (clamped to [15, 50]) from cognitive load, fatigue/stress, and caffeine_mg."""
     canonical = normalize_task_category(task_category)
     base_minutes = _TASK_BASE_MINUTES[canonical]
 
@@ -116,8 +127,15 @@ def calculate_dynamic_duration(
     fatigue_reduction = fatigue_clamped * 14.0
     stress_reduction = stress_clamped * 10.0
 
-    # Caffeine extends alertness, slightly attenuated when stress is already high.
-    caffeine_boost = (6.0 * (1.0 - 0.35 * stress_clamped)) if has_caffeine else 0.0
+    # Scale caffeine alertness boost by caffeine_mg (e.g., Matcha 70mg, Coffee 95mg, Tea 40mg),
+    # attenuated when stress is already high.
+    resolved_mg = (
+        float(np.clip(caffeine_mg, 0.0, 300.0))
+        if caffeine_mg is not None
+        else (80.0 if has_caffeine else 0.0)
+    )
+    caffeine_factor = min(1.25, resolved_mg / 80.0)
+    caffeine_boost = 6.0 * caffeine_factor * (1.0 - 0.35 * stress_clamped)
 
     raw_duration = base_minutes - fatigue_reduction - stress_reduction + caffeine_boost
     return int(max(15, min(50, round(raw_duration))))

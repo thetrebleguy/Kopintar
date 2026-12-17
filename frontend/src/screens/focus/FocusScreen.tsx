@@ -4,6 +4,7 @@ import { QuizCheckoutWindow } from './QuizCheckoutWindow';
 import type {
   DesktopMode,
   PreparedStudySession,
+  QuizQuestion,
   StudyStep,
   WindowId,
   WindowStatus,
@@ -28,6 +29,7 @@ interface FocusScreenProps {
   onReturnToLobby: () => void;
   onStartAnotherSprint: () => void;
   steps: StudyStep[];
+  quiz: QuizQuestion[];
   onToggleStep: (id: string) => void;
   onAddStep: (label: string) => void;
   onRemoveStep: (id: string) => void;
@@ -52,6 +54,7 @@ export const FocusScreen: React.FC<FocusScreenProps> = ({
   onReturnToLobby,
   onStartAnotherSprint,
   steps,
+  quiz,
   onToggleStep,
   onAddStep,
   onRemoveStep,
@@ -97,6 +100,7 @@ export const FocusScreen: React.FC<FocusScreenProps> = ({
           session={session}
           focusedSeconds={focusedSeconds}
           steps={steps}
+          quiz={quiz}
           onReturnToLobby={onReturnToLobby}
           onStartAnotherSprint={onStartAnotherSprint}
         />

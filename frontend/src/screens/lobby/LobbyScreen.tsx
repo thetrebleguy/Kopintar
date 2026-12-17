@@ -6,6 +6,7 @@ import type {
   AILogEntry,
   DrinkOption,
   PreparedStudySession,
+  QuizQuestion,
   StudySetupState,
   StudyStep,
   WindowId,
@@ -27,7 +28,8 @@ interface LobbyScreenProps {
   onEnterFocus: (
     session: PreparedStudySession,
     steps: StudyStep[],
-    minutesOverride: number
+    minutesOverride: number,
+    quiz: QuizQuestion[]
   ) => void;
   favoriteDrink: DrinkOption;
   sessionsCompleted: number;
