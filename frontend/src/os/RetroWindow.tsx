@@ -10,6 +10,8 @@ export interface RetroWindowProps {
   icon?: React.ReactNode;
   isOpen?: boolean;
   isMinimized?: boolean;
+  /** Hide instead of unmounting while minimized, e.g. to keep music playing */
+  keepMounted?: boolean;
   isActive?: boolean;
   zIndex?: number;
   initialOffset?: { x: number; y: number };
@@ -37,6 +39,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
   icon,
   isOpen = true,
   isMinimized = false,
+  keepMounted = false,
   isActive = true,
   zIndex = 20,
   initialOffset = { x: 0, y: 0 },
@@ -108,7 +111,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, [isOpen, isMinimized, clampToViewport]);
 
-  if (!isOpen || isMinimized) return null;
+  if (!isOpen || (isMinimized && !keepMounted)) return null;
 
   const handleTitlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest('button')) return;
@@ -155,6 +158,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
       aria-label={title}
       className={`retro-window-frame fixed flex flex-col overflow-hidden ${className}`}
       style={{
+        display: isMinimized ? 'none' : undefined,
         left: position ? `${position.x}px` : '50%',
         top: position ? `${position.y}px` : '50%',
         transform: position ? 'none' : 'translate(-50%, -50%)',
