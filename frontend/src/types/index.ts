@@ -82,6 +82,13 @@ export interface SessionFeedbackResponse {
   all_ucb_scores?: Record<AudioStrategy, number>;
 }
 
+export interface MusicPoolResponse {
+  strategy: AudioStrategy;
+  total: number;
+  offset: number;
+  uris: string[];
+}
+
 export interface MicroStep {
   step_number: number;
   title: string;
