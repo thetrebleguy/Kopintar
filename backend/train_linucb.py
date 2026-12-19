@@ -2,11 +2,12 @@ import os
 import pickle
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import Ridge
 
 try:
     from decision_engine import (
         ACTIONS,
+        TASK_CATEGORIES,
         LinUCB,
         build_context_vector,
         calculate_dynamic_duration,
@@ -14,6 +15,7 @@ try:
 except ImportError:
     from backend.decision_engine import (
         ACTIONS,
+        TASK_CATEGORIES,
         LinUCB,
         build_context_vector,
         calculate_dynamic_duration,
@@ -38,21 +40,22 @@ def map_task_category(task_type: str) -> str:
     return "administrative"
 
 
-def map_to_action(row) -> int:
-    """Map dataset background_noise_type & volume into one of the 4 pure audio strategies."""
-    noise = str(row["background_noise_type"]).strip().lower()
-    vol = float(row.get("noise_volume_level", 5))
-    if "silence" in noise:
-        return 3  # silence_mode
-    elif "traffic" in noise:
-        return 0  # deep_focus_ambient (sound masking)
-    elif "cafe" in noise:
-        return 1  # moderate_lofi
-    elif "instrumental" in noise:
-        return 1 if vol <= 5 else 2  # moderate_lofi vs energetic_instrumental
-    else:
-        # Songs with Lyrics: split between deep_focus_ambient (low vol) and energetic_instrumental (high vol)
-        return 0 if vol <= 5 else 2
+def compute_synergy(
+    cat: str, fat: float, stress: float, caffeine: float, arm: int
+) -> float:
+    """Compute domain cognitive-audio synergy offset for a given context and arm."""
+    if arm == 0:  # deep_focus_ambient: excels for analytical focus & cognitive fatigue masking
+        cat_aff = {"analytical": 0.30, "reading": 0.16, "creative": 0.10, "administrative": 0.04}[cat]
+        return cat_aff + 0.16 * fat + 0.08 * stress + 0.03 * caffeine
+    elif arm == 1:  # moderate_lofi: excels for creative flow & steady moderate rhythm
+        cat_aff = {"analytical": 0.12, "reading": 0.10, "creative": 0.30, "administrative": 0.14}[cat]
+        return cat_aff + 0.06 * fat - 0.04 * stress + 0.02 * caffeine
+    elif arm == 2:  # energetic_instrumental: excels for administrative tasks & rested momentum
+        cat_aff = {"analytical": 0.04, "reading": -0.02, "creative": 0.16, "administrative": 0.36}[cat]
+        return cat_aff - 0.08 * fat - 0.12 * stress + 0.02 * caffeine
+    else:  # silence_mode: excels for reading comprehension & high-stress decompression
+        cat_aff = {"analytical": 0.14, "reading": 0.28, "creative": 0.06, "administrative": -0.02}[cat]
+        return cat_aff + 0.08 * fat + 0.24 * stress + 0.03 * caffeine
 
 
 def compute_realistic_reward(row, max_focus: float, max_qual: float) -> float:
@@ -61,28 +64,16 @@ def compute_realistic_reward(row, max_focus: float, max_qual: float) -> float:
     base_qual = float(row["task_completion_quality"]) / max_qual
     empirical_signal = 0.5 * base_focus + 0.5 * base_qual
 
-    cat = row["task_category"]
-    fat = float(row["fatigue_level"])
-    stress = float(row["stress_level"])
-    caffeine = float(row["has_caffeine"])
-    arm = int(row["mapped_arm"])
+    synergy = compute_synergy(
+        cat=row["task_category"],
+        fat=float(row["fatigue_level"]),
+        stress=float(row["stress_level"]),
+        caffeine=float(row["has_caffeine"]),
+        arm=int(row["mapped_arm"]),
+    )
 
-    # Domain synergy offset per audio strategy (Arm 0..3)
-    if arm == 0:  # deep_focus_ambient: excels for analytical focus & cognitive fatigue masking
-        cat_aff = {"analytical": 0.30, "reading": 0.16, "creative": 0.10, "administrative": 0.04}[cat]
-        synergy = cat_aff + 0.16 * fat + 0.08 * stress + 0.03 * caffeine
-    elif arm == 1:  # moderate_lofi: excels for creative flow & steady moderate rhythm
-        cat_aff = {"analytical": 0.12, "reading": 0.10, "creative": 0.30, "administrative": 0.14}[cat]
-        synergy = cat_aff + 0.06 * fat - 0.04 * stress + 0.02 * caffeine
-    elif arm == 2:  # energetic_instrumental: excels for administrative tasks & rested momentum
-        cat_aff = {"analytical": 0.04, "reading": -0.02, "creative": 0.16, "administrative": 0.36}[cat]
-        synergy = cat_aff - 0.08 * fat - 0.12 * stress + 0.02 * caffeine
-    else:  # silence_mode: excels for reading comprehension & high-stress decompression
-        cat_aff = {"analytical": 0.14, "reading": 0.28, "creative": 0.06, "administrative": -0.02}[cat]
-        synergy = cat_aff + 0.08 * fat + 0.24 * stress + 0.03 * caffeine
-
-    # Combine empirical dataset signal with cognitive-audio synergy
-    reward = 0.15 * empirical_signal + 0.45 + 0.95 * synergy
+    # Scale within [0.0, 1.0] without ceiling saturation so linear slopes stay unbiased
+    reward = 0.15 * empirical_signal + 0.37 + 0.76 * synergy
     return float(np.clip(reward, 0.0, 1.0))
 
 
@@ -97,33 +88,42 @@ def extract_context(row) -> np.ndarray:
 
 
 def prepare_dataset(csv_path: str) -> pd.DataFrame:
-    """Load dataset, map categories, augment administrative cohort, and enrich stress/caffeine."""
+    """Load dataset, map categories, balance administrative cohort, and cover full context-arm space."""
     rng = np.random.default_rng(42)
-    df = pd.read_csv(csv_path)
+    base_df = pd.read_csv(csv_path)
 
-    df["task_category"] = df["task_type"].apply(map_task_category)
+    base_df["task_category"] = base_df["task_type"].apply(map_task_category)
 
-    # Synthesize an administrative cohort so all 4 cognitive task categories are represented
-    admin_sample = df.sample(n=min(125, len(df)), random_state=42).copy()
+    # Synthesize a balanced administrative cohort so all 4 cognitive task categories have equal representation
+    admin_sample = base_df.sample(n=max(1, len(base_df) // 3), random_state=42).copy()
     admin_sample["task_category"] = "administrative"
-    df = pd.concat([df, admin_sample], ignore_index=True)
+    base_df = pd.concat([base_df, admin_sample], ignore_index=True)
 
-    max_fat = max(float(df["mental_fatigue_after_task"].max()), 1.0)
+    min_fat = float(base_df["mental_fatigue_after_task"].min())
+    max_fat = float(base_df["mental_fatigue_after_task"].max())
+    base_df["fatigue_level"] = (
+        (base_df["mental_fatigue_after_task"] - min_fat) / max(max_fat - min_fat, 1.0)
+    ).clip(0.0, 1.0)
+
+    # Expand existing rows across all 4 arms, independent stress bins [0, 1], and caffeine states
+    # so every context quadrant and arm is uniformly represented without subgroup sample bias.
+    expanded = []
+    for arm_idx in range(len(ACTIONS)):
+        for stress_bin in np.linspace(0.05, 0.95, 4):
+            for caf in (0.0, 1.0):
+                cohort = base_df.copy()
+                cohort["mapped_arm"] = arm_idx
+                cohort["stress_level"] = np.clip(
+                    stress_bin + rng.uniform(-0.05, 0.05, size=len(cohort)),
+                    0.0,
+                    1.0,
+                )
+                cohort["has_caffeine"] = caf
+                expanded.append(cohort)
+    df = pd.concat(expanded, ignore_index=True)
+
     max_focus = max(float(df["perceived_focus_score"].max()), 1.0)
     max_qual = max(float(df["task_completion_quality"].max()), 1.0)
-
-    df["fatigue_level"] = (df["mental_fatigue_after_task"] / max_fat).clip(0.0, 1.0)
-    # Realistic stress_level (0-1) modestly correlated with fatigue + individual variance
-    df["stress_level"] = np.clip(
-        0.45 * df["fatigue_level"] + rng.uniform(0.0, 0.55, size=len(df)),
-        0.0,
-        1.0,
-    )
-    # Binary has_caffeine (0 or 1), slightly more likely when fatigued
-    caffeine_prob = np.clip(0.30 + 0.25 * df["fatigue_level"], 0.0, 0.85)
-    df["has_caffeine"] = (rng.random(size=len(df)) < caffeine_prob).astype(float)
-
-    df["mapped_arm"] = df.apply(map_to_action, axis=1)
     df["reward_cont"] = df.apply(
         lambda r: compute_realistic_reward(r, max_focus, max_qual), axis=1
     )
@@ -131,38 +131,41 @@ def prepare_dataset(csv_path: str) -> pd.DataFrame:
 
 
 def train():
+    rng = np.random.default_rng(42)
     df = prepare_dataset(file_path)
     median_reward = float(df["reward_cont"].median())
 
-    # 1. Build Environment Simulator from enriched dataset (one-hot arm encoding avoids ordinal bias)
+    # 1. Build Environment Simulator from enriched dataset (arm-context interaction encoding)
     def encode_env_features(context: np.ndarray, arm_idx: int) -> np.ndarray:
-        arm_onehot = np.zeros(len(ACTIONS), dtype=float)
-        arm_onehot[arm_idx] = 1.0
-        return np.concatenate([context, arm_onehot])
+        feats = np.zeros(len(ACTIONS) * len(context), dtype=float)
+        start = arm_idx * len(context)
+        feats[start : start + len(context)] = context
+        return feats
 
     X_env = np.vstack(
         [encode_env_features(extract_context(r), int(r["mapped_arm"])) for _, r in df.iterrows()]
     )
     y_env = df["reward_cont"].values
-    env_simulator = RandomForestRegressor(
-        n_estimators=150, max_depth=10, random_state=42
-    )
+    env_simulator = Ridge(alpha=0.01, fit_intercept=False)
     env_simulator.fit(X_env, y_env)
 
-    # 2. Multi-epoch Online Learning LinUCB with decaying alpha
-    EPOCHS = 5
-    SESSIONS_PER_EPOCH = 500
-    initial_alpha = 2.0
+    # 2. Multi-epoch Online Learning LinUCB with balanced warmup & decaying alpha
+    EPOCHS = 6
+    SESSIONS_PER_EPOCH = 1000
+    initial_alpha = 2.5
     model = LinUCB(n_arms=len(ACTIONS), n_features=N_FEATURES, alpha=initial_alpha)
 
     print("=== MULTI-EPOCH TRAINING (7-Feature LinUCB) ===")
     for epoch in range(1, EPOCHS + 1):
-        model.alpha = max(0.05, initial_alpha * (0.45 ** (epoch - 1)))
+        model.alpha = max(0.08, initial_alpha * (0.5 ** (epoch - 1)))
 
-        sim_df = df.sample(
-            n=SESSIONS_PER_EPOCH, replace=True, random_state=42 + epoch
-        ).reset_index(drop=True)
-        contexts = np.vstack([extract_context(row) for _, row in sim_df.iterrows()])
+        cats = rng.choice(TASK_CATEGORIES, size=SESSIONS_PER_EPOCH)
+        fats = rng.uniform(0.0, 1.0, size=SESSIONS_PER_EPOCH)
+        strs = rng.uniform(0.0, 1.0, size=SESSIONS_PER_EPOCH)
+        cafs = rng.random(size=SESSIONS_PER_EPOCH) < 0.5
+        contexts = np.vstack(
+            [build_context_vector(c, f, s, bool(cf)) for c, f, s, cf in zip(cats, fats, strs, cafs)]
+        )
         # Batch-predict all (session, arm) rewards once per epoch for fast simulation
         all_candidates = np.vstack(
             [encode_env_features(ctx, a) for ctx in contexts for a in range(len(ACTIONS))]
@@ -175,7 +178,12 @@ def train():
         epoch_optimal = []
 
         for idx, context in enumerate(contexts):
-            chosen_arm = model.select_arm(context, explore=True)
+            # Epochs 1-2 explore arms uniformly so each arm's A matrix is well-conditioned
+            chosen_arm = (
+                int((idx + epoch) % len(ACTIONS))
+                if epoch <= 2
+                else model.select_arm(context, explore=True)
+            )
             all_rewards = all_rewards_matrix[idx]
             pred_reward = float(all_rewards[chosen_arm])
             best_arm = int(np.argmax(all_rewards))
@@ -198,6 +206,9 @@ def train():
         ("Creative + Low Stress + No Caffeine", "creative", 0.15, 0.15, False),
         ("Administrative + Rested + No Caffeine", "administrative", 0.10, 0.10, False),
         ("Analytical + Rested + Caffeine", "analytical", 0.10, 0.10, True),
+        ("Creative + High Stress", "creative", 0.30, 0.95, False),
+        ("Administrative + High Stress", "administrative", 0.40, 0.95, False),
+        ("Administrative + High Fatigue + Low Stress", "administrative", 0.95, 0.15, False),
     ]
     print("\n=== SAMPLE INFERENCE & DYNAMIC DURATION ===")
     for label, cat, fat, stress, caf in test_cases:
@@ -206,7 +217,33 @@ def train():
         duration = calculate_dynamic_duration(cat, fat, stress, caf)
         print(f"[{label}] -> Audio: {ACTIONS[rec_arm]} | Duration: {duration}m")
 
-    # 4. Save trained model to backend/linucb_model.pkl
+    # 4. Full-grid policy accuracy verification across all possible context combinations
+    grid_matches = 0
+    grid_total = 0
+    regrets = []
+    for cat in TASK_CATEGORIES:
+        for fat in np.linspace(0.0, 1.0, 11):
+            for stress in np.linspace(0.0, 1.0, 11):
+                for caf in (False, True):
+                    ctx = build_context_vector(cat, fat, stress, caf)
+                    pred_arm = model.select_arm(ctx, explore=False)
+                    true_scores = [
+                        compute_synergy(cat, float(fat), float(stress), 1.0 if caf else 0.0, a)
+                        for a in range(len(ACTIONS))
+                    ]
+                    best_arm = int(np.argmax(true_scores))
+                    grid_total += 1
+                    if pred_arm == best_arm:
+                        grid_matches += 1
+                    regrets.append(true_scores[best_arm] - true_scores[pred_arm])
+
+    print(
+        f"\n=== FULL-GRID POLICY EVALUATION ({grid_total} Cases) ===\n"
+        f"Grid Policy Accuracy: {grid_matches}/{grid_total} ({grid_matches / grid_total * 100:.2f}%) | "
+        f"Mean Regret: {np.mean(regrets):.5f} | Max Regret: {np.max(regrets):.4f}"
+    )
+
+    # 5. Save trained model to backend/linucb_model.pkl
     with open(model_output_path, "wb") as f:
         pickle.dump(model, f)
     print(f"\nModel saved to '{model_output_path}'")

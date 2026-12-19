@@ -118,16 +118,6 @@ class HealthResponse(BaseModel):
     message: str
 
 
-class MathRequest(BaseModel):
-    numbers: list[float]
-
-
-class MathResponse(BaseModel):
-    mean: float
-    sum: float
-    std_dev: float
-
-
 class SessionRecommendRequest(BaseModel):
     task_title: str = Field(..., min_length=1)
     task_category: str = Field(..., min_length=1)
@@ -198,16 +188,6 @@ def health_check():
     return HealthResponse(
         status="ok",
         message="Backend service is operational and healthy.",
-    )
-
-
-@app.post("/api/math/summary", response_model=MathResponse, tags=["Math"])
-def calculate_summary(data: MathRequest):
-    arr = np.array(data.numbers) if data.numbers else np.array([0.0])
-    return MathResponse(
-        mean=float(np.mean(arr)),
-        sum=float(np.sum(arr)),
-        std_dev=float(np.std(arr)),
     )
 
 
