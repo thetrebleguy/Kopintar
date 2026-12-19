@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSoundEffect } from '../../hooks';
 import { PixelSlidersIcon, RetroWindow } from '../../os';
 import { CAFE_THEMES } from '../../data/themes';
 import type { CafeThemeId, DesktopPreferences } from '../../types';
@@ -35,7 +36,10 @@ export const PreferencesWindow: React.FC<PreferencesWindowProps> = ({
   preferences,
   onUpdatePreferences,
 }) => {
+  const { play: playSound } = useSoundEffect();
+
   const setTheme = (theme: CafeThemeId) => {
+    playSound('switch', { volume: 0.35 });
     onUpdatePreferences((prev) => ({ ...prev, theme }));
   };
 
@@ -128,12 +132,13 @@ export const PreferencesWindow: React.FC<PreferencesWindowProps> = ({
                 <button
                   key={opt.label}
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
+                    playSound('retro_button_normal', { volume: 0.35 });
                     onUpdatePreferences((prev) => ({
                       ...prev,
                       durationOverrideMinutes: opt.value,
-                    }))
-                  }
+                    }));
+                  }}
                   className="py-1 border-2 text-[10px] font-bold uppercase cursor-pointer"
                   style={{
                     fontFamily: 'var(--font-pixel)',
@@ -171,12 +176,13 @@ export const PreferencesWindow: React.FC<PreferencesWindowProps> = ({
                   type="button"
                   role="switch"
                   aria-checked={enabled}
-                  onClick={() =>
+                  onClick={() => {
+                    playSound('switch', { volume: 0.35 });
                     onUpdatePreferences((prev) => ({
                       ...prev,
                       [toggle.key]: !prev[toggle.key],
-                    }))
-                  }
+                    }));
+                  }}
                   className="px-2 py-0.5 border-2 text-[9px] font-bold uppercase cursor-pointer"
                   style={{
                     fontFamily: 'var(--font-pixel)',

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { useSoundEffect } from '../../hooks';
 import {
   PixelCheckIcon,
   PixelClipboardIcon,
@@ -174,6 +175,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
     'fallback'
   );
   const [newStepText, setNewStepText] = useState('');
+  const { play: playSound } = useSoundEffect();
 
   const selectedDrink =
     DRINK_MENU.find((d) => d.id === setup.drinkId) ?? DRINK_MENU[0];
@@ -210,6 +212,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
         ? prev.taskTitle
         : cleanFileNameToTitle(file.name),
     }));
+    playSound('page', { volume: 0.4 });
   };
 
   const handleBrewSessionPlan = async (event: React.FormEvent) => {
@@ -237,6 +240,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
     };
 
     setIsBrewing(true);
+    playSound('brew', { volume: 0.55 });
     try {
       let recommendation;
       let source: 'backend' | 'preview' = 'backend';
@@ -307,6 +311,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
   const handleAddRecipeStep = () => {
     const trimmed = newStepText.trim();
     if (!trimmed) return;
+    playSound('retro_button_normal', { volume: 0.35 });
     setRecipeSteps((prev) => [
       ...prev,
       { id: `step-${Date.now()}`, label: trimmed, done: false },
@@ -317,6 +322,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
   const handleMoveStep = (index: number, direction: -1 | 1) => {
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= recipeSteps.length) return;
+    playSound('switch', { volume: 0.3 });
     setRecipeSteps((prev) => {
       const next = [...prev];
       const [moved] = next.splice(index, 1);
@@ -356,7 +362,10 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setStepView('checkin')}
+            onClick={() => {
+              playSound('page', { volume: 0.4 });
+              setStepView('checkin');
+            }}
             className="retro-btn px-3 py-2 text-[10px] font-bold uppercase cursor-pointer"
             style={{
               fontFamily: 'var(--font-pixel)',
@@ -543,9 +552,10 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      onChangeSetup((prev) => ({ ...prev, assignmentFile: null }))
-                    }
+                    onClick={() => {
+                      playSound('page', { volume: 0.35 });
+                      onChangeSetup((prev) => ({ ...prev, assignmentFile: null }));
+                    }}
                     aria-label="Remove attached PDF"
                     className="ml-0.5 px-1 font-bold leading-none cursor-pointer hover:opacity-75"
                     style={{ color: 'var(--cafe-rose)' }}
@@ -587,12 +597,13 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                     key={cat.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() =>
+                    onClick={() => {
+                      playSound('retro_button_normal', { volume: 0.35 });
                       onChangeSetup((prev) => ({
                         ...prev,
                         taskCategory: cat.id,
-                      }))
-                    }
+                      }));
+                    }}
                     className="px-2.5 py-1 border-2 text-[11px] font-medium cursor-pointer transition-colors"
                     style={{
                       backgroundColor: selected
@@ -711,9 +722,10 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                     key={drink.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() =>
-                      onChangeSetup((prev) => ({ ...prev, drinkId: drink.id }))
-                    }
+                    onClick={() => {
+                      playSound('retro_button_normal', { volume: 0.35 });
+                      onChangeSetup((prev) => ({ ...prev, drinkId: drink.id }));
+                    }}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 border-2 text-[11px] font-medium cursor-pointer transition-colors"
                     style={{
                       backgroundColor: selected
@@ -798,9 +810,10 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() =>
-                      setPlannedMinutes((m) => Math.max(5, m - 5))
-                    }
+                    onClick={() => {
+                      playSound('retro_button_normal', { volume: 0.35 });
+                      setPlannedMinutes((m) => Math.max(5, m - 5));
+                    }}
                     className="retro-btn px-2 py-0.5 text-[10px] font-bold cursor-pointer"
                     style={{
                       fontFamily: 'var(--font-pixel)',
@@ -811,9 +824,10 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setPlannedMinutes((m) => Math.min(90, m + 5))
-                    }
+                    onClick={() => {
+                      playSound('retro_button_normal', { volume: 0.35 });
+                      setPlannedMinutes((m) => Math.min(90, m + 5));
+                    }}
                     className="retro-btn px-2 py-0.5 text-[10px] font-bold cursor-pointer"
                     style={{
                       fontFamily: 'var(--font-pixel)',
@@ -933,11 +947,12 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                playSound('page', { volume: 0.35 });
                                 setRecipeSteps((prev) =>
                                   prev.filter((s) => s.id !== step.id)
-                                )
-                              }
+                                );
+                              }}
                               aria-label={`Delete step ${index + 1}`}
                               title="Remove step"
                               className="px-1 text-xs opacity-55 hover:opacity-100 cursor-pointer"

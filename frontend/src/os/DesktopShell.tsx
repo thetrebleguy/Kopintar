@@ -148,12 +148,13 @@ export const DesktopShell: React.FC = () => {
   };
 
   const handleCycleTheme = useCallback(() => {
+    playSound('switch', { volume: 0.4 });
     setPreferences((prev) => {
       const idx = CAFE_THEMES.findIndex((t) => t.id === prev.theme);
       const next = CAFE_THEMES[(idx + 1) % CAFE_THEMES.length];
       return { ...prev, theme: next.id };
     });
-  }, []);
+  }, [playSound]);
 
   const enterCheckoutMode = useCallback(() => {
     setTimerRunning(false);
@@ -245,6 +246,7 @@ export const DesktopShell: React.FC = () => {
     setTotalSeconds(minutesOverride * 60);
     setRemainingSeconds(minutesOverride * 60);
     setTimerRunning(true);
+    playSound('confirm', { volume: 0.5 });
 
     if (quickIntention.trim()) {
       setNotes((prev) =>
@@ -303,6 +305,7 @@ export const DesktopShell: React.FC = () => {
   );
 
   const handleReturnToLobby = () => {
+    playSound('page', { volume: 0.4 });
     setTimerRunning(false);
     setMode('lobby');
     setWindows(LOBBY_WINDOWS);
@@ -314,6 +317,7 @@ export const DesktopShell: React.FC = () => {
       handleReturnToLobby();
       return;
     }
+    playSound('confirm', { volume: 0.5 });
     const seconds = preparedSession.recommendation.recommended_minutes * 60;
     setTotalSeconds(seconds);
     setRemainingSeconds(seconds);
@@ -580,20 +584,23 @@ export const DesktopShell: React.FC = () => {
           steps={steps}
           quiz={sessionQuiz}
           onFeedbackSaved={handleFeedbackSaved}
-          onToggleStep={(id) =>
+          onToggleStep={(id) => {
+            playSound('switch', { volume: 0.35 });
             setSteps((prev) =>
               prev.map((s) => (s.id === id ? { ...s, done: !s.done } : s))
-            )
-          }
-          onAddStep={(label) =>
+            );
+          }}
+          onAddStep={(label) => {
+            playSound('retro_button_normal', { volume: 0.35 });
             setSteps((prev) => [
               ...prev,
               { id: `step-${Date.now()}`, label, done: false },
-            ])
-          }
-          onRemoveStep={(id) =>
-            setSteps((prev) => prev.filter((s) => s.id !== id))
-          }
+            ]);
+          }}
+          onRemoveStep={(id) => {
+            playSound('page', { volume: 0.35 });
+            setSteps((prev) => prev.filter((s) => s.id !== id));
+          }}
         />
       )}
 

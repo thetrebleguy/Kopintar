@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSoundEffect } from '../../hooks';
 import { PixelNotesIcon, RetroWindow } from '../../os';
 
 interface QuickNotesWindowProps {
@@ -29,9 +30,11 @@ export const QuickNotesWindow: React.FC<QuickNotesWindowProps> = ({
   attachmentName,
 }) => {
   const [copied, setCopied] = useState(false);
+  const { play: playSound } = useSoundEffect();
   const wordCount = notes.trim() ? notes.trim().split(/\s+/).length : 0;
 
   const handleInsertTag = (tag: string) => {
+    playSound('page', { volume: 0.35 });
     const prefix =
       notes.trim().length > 0 && !notes.endsWith('\n') ? '\n' : '';
     onChangeNotes(`${notes}${prefix}${tag} `);
@@ -39,6 +42,7 @@ export const QuickNotesWindow: React.FC<QuickNotesWindowProps> = ({
 
   const handleCopy = async () => {
     if (!notes.trim()) return;
+    playSound('retro_button_normal', { volume: 0.35 });
     try {
       await navigator.clipboard.writeText(notes);
       setCopied(true);
@@ -91,7 +95,10 @@ export const QuickNotesWindow: React.FC<QuickNotesWindowProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => onChangeNotes('')}
+              onClick={() => {
+                playSound('page', { volume: 0.35 });
+                onChangeNotes('');
+              }}
               disabled={!notes}
               className="font-medium underline cursor-pointer disabled:opacity-40"
               style={{ color: 'var(--cafe-rose)' }}

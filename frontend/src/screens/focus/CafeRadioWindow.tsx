@@ -204,7 +204,10 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
           <button
             type="button"
             disabled={isMutedStation}
-            onClick={() => setIsPlaying((p) => !p)}
+            onClick={() => {
+              playSound('switch', { volume: 0.35 });
+              setIsPlaying((p) => !p);
+            }}
             className="retro-btn px-3 py-1 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer disabled:opacity-50"
             style={{
               fontFamily: 'var(--font-pixel)',
@@ -243,6 +246,7 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
                 key={station.id}
                 type="button"
                 onClick={() => {
+                  playSound('switch', { volume: 0.35 });
                   onSelectStation(station.id);
                   if (station.toneHz === 0) setIsPlaying(false);
                 }}
