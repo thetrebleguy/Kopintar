@@ -3,6 +3,7 @@ import { PixelRadioIcon, RetroWindow } from '../../os';
 import { RADIO_STATIONS } from '../../data/themes';
 import { useSoundEffect } from '../../hooks';
 import type { RadioStation } from '../../types';
+import { SpotifyPicks } from './SpotifyPicks';
 
 interface CafeRadioWindowProps {
   isOpen: boolean;
@@ -14,6 +15,8 @@ interface CafeRadioWindowProps {
   onClose: () => void;
   selectedStationId: RadioStation['id'];
   onSelectStation: (id: RadioStation['id']) => void;
+  /** Spotify URIs for the current focus session; empty when there are none */
+  spotifyTracks: string[];
 }
 
 export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
@@ -26,6 +29,7 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
   onClose,
   selectedStationId,
   onSelectStation,
+  spotifyTracks,
 }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [volume, setVolume] = useState(35);
@@ -146,6 +150,7 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
   }, [stopAudioFiles, stopSynth]);
 
   const isMutedStation = activeStation.toneHz === 0;
+  const pauseStation = useCallback(() => setIsPlaying(false), []);
 
   return (
     <RetroWindow
@@ -154,6 +159,7 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
       icon={<PixelRadioIcon size={13} />}
       isOpen={isOpen}
       isMinimized={isMinimized}
+      keepMounted
       isActive={isActive}
       zIndex={zIndex}
       initialOffset={{ x: -200, y: -30 }}
@@ -163,6 +169,15 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
       className="w-[90vw] max-w-[320px]"
     >
       <div className="space-y-4">
+        {spotifyTracks.length > 0 && (
+          <SpotifyPicks
+            key={spotifyTracks.join()}
+            tracks={spotifyTracks}
+            pauseRequested={isPlaying}
+            onPlaybackStart={pauseStation}
+          />
+        )}
+
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--cafe-divider)]">
           <div className="min-w-0">
             <h3

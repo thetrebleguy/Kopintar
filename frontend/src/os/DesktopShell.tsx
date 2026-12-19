@@ -67,6 +67,7 @@ function loadStoredAiLogs(): AILogEntry[] {
 }
 
 const BASE_Z_INDEX = 20;
+const NO_TRACKS: string[] = [];
 
 function formatClock(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -615,6 +616,11 @@ export const DesktopShell: React.FC = () => {
         onClose={() => closeWindow('radio')}
         selectedStationId={stationId}
         onSelectStation={setStationId}
+        spotifyTracks={
+          mode === 'focus' && preparedSession
+            ? preparedSession.recommendation.spotify_tracks
+            : NO_TRACKS
+        }
       />
 
       <QuickNotesWindow
