@@ -5,8 +5,8 @@ import { SpotifyPicks } from './SpotifyPicks';
 interface SpotifyDeckProps {
   /** Spotify URIs recommended for this session; never empty */
   tracks: string[];
-  /** Increment to pause this player once, when something else takes over */
-  pauseSignal: number;
+  /** True while a different player holds the floor */
+  shouldPause: boolean;
   onPlaybackStart: () => void;
 }
 
@@ -29,7 +29,7 @@ const subtleButton: React.CSSProperties = {
 
 export const SpotifyDeck: React.FC<SpotifyDeckProps> = ({
   tracks,
-  pauseSignal,
+  shouldPause,
   onPlaybackStart,
 }) => {
   const {
@@ -61,8 +61,8 @@ export const SpotifyDeck: React.FC<SpotifyDeckProps> = ({
   }, [isPlaying, onPlaybackStart]);
 
   useEffect(() => {
-    if (pauseSignal > 0) pause();
-  }, [pauseSignal, pause]);
+    if (shouldPause) pause();
+  }, [shouldPause, pause]);
 
   const handleConnect = async () => {
     setIsConnecting(true);
@@ -225,7 +225,7 @@ export const SpotifyDeck: React.FC<SpotifyDeckProps> = ({
               linking stays out of its way unless something actually failed. */}
           <SpotifyPicks
             tracks={tracks}
-            pauseSignal={pauseSignal}
+            shouldPause={shouldPause}
             onPlaybackStart={onPlaybackStart}
           />
 

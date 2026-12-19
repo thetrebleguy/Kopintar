@@ -3,8 +3,10 @@ import { PixelRadioIcon, RetroWindow } from '../../os';
 import { QUIET_STATION } from '../../data/themes';
 import { CafeMenu } from './CafeMenu';
 import { SpotifyDeck } from './SpotifyDeck';
+import { FreeRadioDeck } from './FreeRadioDeck';
+import { isJamendoConfigured, isSilentArm } from '../../services/jamendo';
 import { fetchTrackPreview } from '../../services/spotify';
-import type { AudioStrategy } from '../../types';
+import type { AudioStrategy, PlayerId } from '../../types';
 
 interface CafeRadioWindowProps {
   isOpen: boolean;
@@ -37,13 +39,27 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
   onAddTrack,
   onRemoveTrack,
 }) => {
-  // Bumping this pauses whatever else is playing, exactly once.
-  const [pauseSignal, setPauseSignal] = useState(0);
+  /**
+    * Which player currently holds the floor. A plain counter made each player
+    * obey its own "stop" signal, so starting playback paused it instantly.
+    */
+  const [activePlayer, setActivePlayer] = useState<PlayerId | null>(null);
+  // Free radio leads when it is available: it is the tier everyone can hear.
+  const [source, setSource] = useState<'free' | 'spotify'>(() =>
+    isJamendoConfigured() ? 'free' : 'spotify'
+  );
   const [queueTitles, setQueueTitles] = useState<Record<string, string>>({});
 
-  const requestPause = useCallback(() => setPauseSignal((n) => n + 1), []);
+  const claimFree = useCallback(() => setActivePlayer('free'), []);
+  const claimSpotify = useCallback(() => setActivePlayer('spotify'), []);
+  const claimPreview = useCallback(() => setActivePlayer('preview'), []);
+
+  /** Everyone but the holder stands down. */
+  const standDown = (id: PlayerId) =>
+    activePlayer !== null && activePlayer !== id;
 
   const isQuietSession = strategy === 'silence_mode';
+  const hasFreeRadio = isJamendoConfigured() && !isSilentArm(strategy);
 
   // Queue rows need titles too, and the lookup is cached per URI.
   React.useEffect(() => {
@@ -112,13 +128,60 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
           </div>
         )}
 
-        {tracks.length > 0 && (
-          <SpotifyDeck
-            tracks={tracks}
-            pauseSignal={pauseSignal}
-            onPlaybackStart={requestPause}
-          />
+        {hasFreeRadio && (
+          <div className="flex gap-1">
+            {(
+              [
+                ['free', 'Free Radio'],
+                ['spotify', 'Spotify'],
+              ] as const
+            ).map(([id, label]) => {
+              const selected = source === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSource(id)}
+                  aria-pressed={selected}
+                  className="flex-1 px-2 py-1 border-2 text-[9px] font-bold uppercase cursor-pointer"
+                  style={{
+                    ...pixelLabel,
+                    backgroundColor: selected
+                      ? 'var(--cafe-matcha-tint)'
+                      : 'var(--cafe-surface)',
+                    borderColor: selected
+                      ? 'var(--cafe-border)'
+                      : 'transparent',
+                    color: 'var(--cafe-ink)',
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         )}
+
+        <div className={hasFreeRadio && source === 'free' ? '' : 'hidden'}>
+          <FreeRadioDeck
+            strategy={strategy}
+            shouldPause={standDown('free')}
+            onPlaybackStart={claimFree}
+          />
+        </div>
+
+        <div
+          className={
+            !hasFreeRadio || source === 'spotify' ? 'space-y-4' : 'hidden'
+          }
+        >
+          {tracks.length > 0 && (
+            <SpotifyDeck
+              tracks={tracks}
+              shouldPause={standDown('spotify')}
+              onPlaybackStart={claimSpotify}
+            />
+          )}
 
         {/* Session queue, editable from the menu below. */}
         <section aria-label="Session queue" className="space-y-1.5">
@@ -183,8 +246,9 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
             strategy={strategy}
             queue={tracks}
             onAdd={onAddTrack}
-            onPreviewStart={requestPause}
+            onPreviewStart={claimPreview}
           />
+          </div>
         </div>
       </div>
     </RetroWindow>

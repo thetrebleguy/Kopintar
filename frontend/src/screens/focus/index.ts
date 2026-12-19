@@ -2,6 +2,7 @@ export * from './TimerStepsWindow';
 export * from './CafeRadioWindow';
 export * from './SpotifyDeck';
 export * from './CafeMenu';
+export * from './FreeRadioDeck';
 export * from './SpotifyPreview';
 export * from './QuickNotesWindow';
 export * from './QuizCheckoutWindow';

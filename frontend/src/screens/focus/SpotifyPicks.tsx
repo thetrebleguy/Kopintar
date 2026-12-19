@@ -8,8 +8,8 @@ import {
 interface SpotifyPicksProps {
   /** Spotify URIs recommended for this session; must not be empty */
   tracks: string[];
-  /** Increment to pause this player once, when something else takes over */
-  pauseSignal: number;
+  /** True while a different player holds the floor */
+  shouldPause: boolean;
   onPlaybackStart: () => void;
 }
 
@@ -24,7 +24,7 @@ const smallButtonStyle: React.CSSProperties = {
 
 export const SpotifyPicks: React.FC<SpotifyPicksProps> = ({
   tracks,
-  pauseSignal,
+  shouldPause,
   onPlaybackStart,
 }) => {
   const [trackIndex, setTrackIndex] = useState(0);
@@ -111,10 +111,10 @@ export const SpotifyPicks: React.FC<SpotifyPicksProps> = ({
   }, [tracks, reloadKey, goToTrack, onPlaybackStart]);
 
   useEffect(() => {
-    if (pauseSignal === 0) return;
+    if (!shouldPause) return;
     nearEndRef.current = false;
     controllerRef.current?.pause();
-  }, [pauseSignal]);
+  }, [shouldPause]);
 
   const handleReload = () => {
     setStatus('loading');
