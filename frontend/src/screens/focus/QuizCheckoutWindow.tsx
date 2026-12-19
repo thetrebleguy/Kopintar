@@ -150,6 +150,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
     Record<number, number>
   >({});
   const [activeQ, setActiveQ] = useState(0);
+  const [skippedQuiz, setSkippedQuiz] = useState(false);
   const [takeaway, setTakeaway] = useState('');
   const [savingFeedback, setSavingFeedback] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -165,7 +166,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
   const correctCount = quiz.reduce((acc, q, idx) => {
     return selectedAnswers[idx] === q.correct_index ? acc + 1 : acc;
   }, 0);
-
+  const quizDone = quiz.length === 0 || answeredCount >= quiz.length || skippedQuiz;
   const safeIdx = Math.max(0, Math.min(activeQ, quiz.length - 1));
   const currentQ = quiz[safeIdx];
   const currentPick = selectedAnswers[safeIdx];
@@ -173,7 +174,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
 
   const handleConfirmCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saved || savingFeedback) return;
+    if (!quizDone || saved || savingFeedback) return;
     playSound('confirm', { volume: 0.5 });
     const chosenFlow =
       FLOW_OPTIONS.find((opt) => opt.id === flowRating) ?? FLOW_OPTIONS[1];
@@ -246,7 +247,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
         <button
           type="submit"
           form="checkout-form"
-          disabled={savingFeedback || saved}
+          disabled={savingFeedback || saved || !quizDone}
           className="retro-btn px-3 py-1.5 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
           style={{
             fontFamily: 'var(--font-pixel)',
@@ -337,17 +338,29 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
           <section className="space-y-2.5" aria-label="Active recall check">
             <div className="flex items-center justify-between gap-2">
               <SectionLabel>Recall check</SectionLabel>
-              {answeredCount > 0 && (
-                <span
-                  className="text-base leading-none tabular-nums"
-                  style={{
-                    fontFamily: 'var(--font-vt)',
-                    color: 'var(--cafe-matcha)',
-                  }}
-                >
-                  {correctCount}/{quiz.length} correct
-                </span>
-              )}
+              <div className="flex items-center gap-2">
+                {answeredCount > 0 && (
+                  <span
+                    className="text-base leading-none tabular-nums"
+                    style={{
+                      fontFamily: 'var(--font-vt)',
+                      color: 'var(--cafe-matcha)',
+                    }}
+                  >
+                    {correctCount}/{quiz.length} correct
+                  </span>
+                )}
+                {!quizDone && (
+                  <button
+                    type="button"
+                    onClick={() => setSkippedQuiz(true)}
+                    className="text-[10px] underline cursor-pointer"
+                    style={{ color: 'var(--cafe-ink-muted)' }}
+                  >
+                    Skip quiz
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Question pills: show progress and let people jump around */}
@@ -504,73 +517,86 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
           </section>
         )}
 
-        <hr className="border-0 border-t" style={{ borderColor: 'var(--cafe-divider)' }} />
+                <hr className="border-0 border-t" style={{ borderColor: 'var(--cafe-divider)' }} />
 
-        {/* ---------- Flow rating: pixel coffee cups ---------- */}
-        <div className="space-y-2">
-          <SectionLabel>How did this session feel?</SectionLabel>
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Session feeling">
-            {FLOW_OPTIONS.map((opt) => {
-              const selected = flowRating === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => {
-                    playSound('retro_button_normal', { volume: 0.35 });
-                    setFlowRating(opt.id);
-                    setSaved(false);
-                    setStatus(null);
-                  }}
-                  className="retro-btn flex flex-col items-center gap-1 px-1 py-2 cursor-pointer"
-                  style={{
-                    backgroundColor: selected
-                      ? 'var(--cafe-matcha-tint)'
-                      : 'var(--cafe-surface)',
-                    color: 'var(--cafe-ink)',
-                    // selected = pressed in, like a Win95 toggle button
-                    transform: selected ? 'translate(2px, 2px)' : undefined,
-                    boxShadow: selected ? 'none' : undefined,
-                  }}
-                >
-                  <PixelCup level={opt.cup} />
-                  <span
-                    className={`text-[11px] leading-none ${
-                      selected ? 'font-bold' : 'font-medium'
-                    }`}
+        {!quizDone && (
+          <p className="text-[11px]" style={{ color: 'var(--cafe-ink-muted)' }}>
+            Finish the recall check to unlock this, or skip the quiz.
+          </p>
+        )}
+
+        <fieldset
+          disabled={!quizDone}
+          className={`space-y-4 min-w-0 border-0 p-0 m-0 ${
+            quizDone ? '' : 'opacity-50'
+          }`}
+        >
+          {/* Flow rating: pixel coffee cups */}
+          <div className="space-y-2">
+            <SectionLabel>How did this session feel?</SectionLabel>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Session feeling">
+              {FLOW_OPTIONS.map((opt) => {
+                const selected = flowRating === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      playSound('retro_button_normal', { volume: 0.35 });
+                      setFlowRating(opt.id);
+                      setSaved(false);
+                      setStatus(null);
+                    }}
+                    className="retro-btn flex flex-col items-center gap-1 px-1 py-2 cursor-pointer"
                     style={{
-                      color: selected
-                        ? 'var(--cafe-matcha)'
-                        : 'var(--cafe-ink)',
+                      backgroundColor: selected
+                        ? 'var(--cafe-matcha-tint)'
+                        : 'var(--cafe-surface)',
+                      color: 'var(--cafe-ink)',
+                      // selected = pressed in, like a Win95 toggle button
+                      transform: selected ? 'translate(2px, 2px)' : undefined,
+                      boxShadow: selected ? 'none' : undefined,
                     }}
                   >
-                    {opt.label}
-                  </span>
-                </button>
-              );
-            })}
+                    <PixelCup level={opt.cup} />
+                    <span
+                      className={`text-[11px] leading-none ${
+                        selected ? 'font-bold' : 'font-medium'
+                      }`}
+                      style={{
+                        color: selected
+                          ? 'var(--cafe-matcha)'
+                          : 'var(--cafe-ink)',
+                      }}
+                    >
+                      {opt.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
 
-        {/* ---------- Takeaway ---------- */}
-        <div className="space-y-1.5">
-          <SectionLabel htmlFor="checkout-takeaway">
-            One key takeaway
-          </SectionLabel>
-          <input
-            id="checkout-takeaway"
-            type="text"
-            value={takeaway}
-            onChange={(e) => setTakeaway(e.target.value)}
-            placeholder="What clicked, or what's next?"
-            className="w-full px-3 py-2 border-2 text-xs focus:outline-none border-[color:var(--cafe-border)] focus:border-[color:var(--cafe-matcha)] focus:shadow-[2px_2px_0px_var(--cafe-matcha)] placeholder:text-[color:var(--cafe-ink-muted)]"
-            style={{
-              backgroundColor: 'var(--cafe-surface-muted)',
-              color: 'var(--cafe-ink)',
-            }}
-          />
-        </div>
+          {/* Takeaway */}
+          <div className="space-y-1.5">
+            <SectionLabel htmlFor="checkout-takeaway">
+              One key takeaway
+            </SectionLabel>
+            <input
+              id="checkout-takeaway"
+              type="text"
+              value={takeaway}
+              onChange={(e) => setTakeaway(e.target.value)}
+              placeholder="What clicked, or what's next?"
+              className="w-full px-3 py-2 border-2 text-xs focus:outline-none border-[color:var(--cafe-border)] focus:border-[color:var(--cafe-matcha)] focus:shadow-[2px_2px_0px_var(--cafe-matcha)] placeholder:text-[color:var(--cafe-ink-muted)]"
+              style={{
+                backgroundColor: 'var(--cafe-surface-muted)',
+                color: 'var(--cafe-ink)',
+              }}
+            />
+          </div>
+        </fieldset>
 
         {status && (
           <p
