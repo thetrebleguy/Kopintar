@@ -69,3 +69,28 @@ export const RADIO_STATIONS: RadioStation[] = [
     toneHz: 0,
   },
 ];
+
+export interface ThemeOption {
+  id: string;
+  label: string;
+  gif: string;
+  scheme: 'light' | 'dark';
+}
+
+export const THEMES: ThemeOption[] = [
+  { id: 'theme1', label: 'Coffee Shop', gif: '/assets/images/theme1.gif', scheme: 'light' },
+  { id: 'theme2', label: 'City Night', gif: '/assets/images/theme2.gif', scheme: 'light' },
+  { id: 'theme3', label: 'Midnight Espresso', gif: '/assets/images/theme3.gif', scheme: 'dark' },
+  { id: 'theme4', label: 'Theme 4', gif: '/assets/images/theme4.gif', scheme: 'dark' },
+  { id: 'theme5', label: 'Theme 5', gif: '/assets/images/theme5.gif', scheme: 'dark' },
+  { id: 'theme6', label: 'Theme 6', gif: '/assets/images/theme6.gif', scheme: 'dark' },
+  { id: 'theme7', label: 'Theme 7', gif: '/assets/images/theme7.gif', scheme: 'dark' },
+  { id: 'theme8', label: 'Theme 8', gif: '/assets/images/theme8.gif', scheme: 'dark' },
+  { id: 'theme9', label: 'Theme 9', gif: '/assets/images/theme9.gif', scheme: 'dark' },
+  { id: 'theme10', label: 'Theme 10', gif: '/assets/images/theme10.gif', scheme: 'dark' },
+  { id: 'theme11', label: 'Japanese Tea House', gif: '/assets/images/theme11.gif', scheme: 'dark' },
+  { id: 'theme12', label: 'Train Countryside', gif: '/assets/images/theme12.gif', scheme: 'dark' },
+  { id: 'theme13', label: 'Underwater Reef', gif: '/assets/images/theme13.gif', scheme: 'dark' },
+  { id: 'theme14', label: 'Autumn Park', gif: '/assets/images/theme14.gif', scheme: 'dark' },
+  { id: 'theme15', label: 'Desert Oasis Night', gif: '/assets/images/theme15.gif', scheme: 'dark' },
+];
