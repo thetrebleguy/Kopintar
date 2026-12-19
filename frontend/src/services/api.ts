@@ -1,6 +1,7 @@
 import type {
   AudioStrategy,
   HealthStatus,
+  MusicPoolResponse,
   SessionDecomposeResponse,
   SessionFeedbackRequest,
   SessionFeedbackResponse,
@@ -36,6 +37,25 @@ export async function requestSessionRecommendation(
     );
   }
 
+  return response.json();
+}
+
+/** Pages through an audio arm's full catalogue for the Cafe Menu browser. */
+export async function fetchMusicPool(params: {
+  strategy: AudioStrategy;
+  offset?: number;
+  limit?: number;
+}): Promise<MusicPoolResponse> {
+  const query = new URLSearchParams({
+    strategy: params.strategy,
+    offset: String(params.offset ?? 0),
+    limit: String(params.limit ?? 20),
+  });
+
+  const response = await fetch(`${BACKEND_URL}/api/music/pool?${query}`);
+  if (!response.ok) {
+    throw new Error(`Music pool request failed (${response.status})`);
+  }
   return response.json();
 }
 

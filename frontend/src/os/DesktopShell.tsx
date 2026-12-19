@@ -28,7 +28,6 @@ import type {
   DesktopPreferences,
   PreparedStudySession,
   QuizQuestion,
-  RadioStation,
   StudySetupState,
   StudyStep,
   WindowId,
@@ -67,7 +66,6 @@ function loadStoredAiLogs(): AILogEntry[] {
 }
 
 const BASE_Z_INDEX = 20;
-const NO_TRACKS: string[] = [];
 
 function formatClock(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -127,8 +125,7 @@ export const DesktopShell: React.FC = () => {
   const [steps, setSteps] = useState<StudyStep[]>([]);
   const [sessionQuiz, setSessionQuiz] = useState<QuizQuestion[]>([]);
   const [notes, setNotes] = useState('');
-  const [stationId, setStationId] =
-    useState<RadioStation['id']>('moderate_lofi');
+  const [sessionTracks, setSessionTracks] = useState<string[]>([]);
   const [aiLogs, setAiLogs] = useState<AILogEntry[]>(() => loadStoredAiLogs());
   const [sessionsCompleted, setSessionsCompleted] = useState(0);
   const { play: playSound } = useSoundEffect();
@@ -243,7 +240,7 @@ export const DesktopShell: React.FC = () => {
     setPreparedSession(updatedSession);
     setSteps(plannedSteps);
     setSessionQuiz(quiz);
-    setStationId(updatedSession.recommendation.audio_strategy);
+    setSessionTracks(updatedSession.recommendation.spotify_tracks);
     setTotalSeconds(minutesOverride * 60);
     setRemainingSeconds(minutesOverride * 60);
     setTimerRunning(true);
@@ -614,13 +611,20 @@ export const DesktopShell: React.FC = () => {
         onFocus={() => bringToFront('radio')}
         onMinimize={() => minimizeWindow('radio')}
         onClose={() => closeWindow('radio')}
-        selectedStationId={stationId}
-        onSelectStation={setStationId}
-        spotifyTracks={
-          mode === 'focus' && preparedSession
-            ? preparedSession.recommendation.spotify_tracks
-            : NO_TRACKS
+        strategy={
+          preparedSession?.recommendation.audio_strategy ?? 'moderate_lofi'
         }
+        tracks={sessionTracks}
+        onAddTrack={(uri) => {
+          playSound('confirm', { volume: 0.35 });
+          setSessionTracks((prev) =>
+            prev.includes(uri) ? prev : [...prev, uri]
+          );
+        }}
+        onRemoveTrack={(uri) => {
+          playSound('page', { volume: 0.35 });
+          setSessionTracks((prev) => prev.filter((t) => t !== uri));
+        }}
       />
 
       <QuickNotesWindow

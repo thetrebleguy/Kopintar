@@ -8,8 +8,8 @@ import {
 interface SpotifyPicksProps {
   /** Spotify URIs recommended for this session; must not be empty */
   tracks: string[];
-  /** True while a cafe station is playing, so the two never overlap */
-  pauseRequested: boolean;
+  /** Increment to pause this player once, when something else takes over */
+  pauseSignal: number;
   onPlaybackStart: () => void;
 }
 
@@ -24,7 +24,7 @@ const smallButtonStyle: React.CSSProperties = {
 
 export const SpotifyPicks: React.FC<SpotifyPicksProps> = ({
   tracks,
-  pauseRequested,
+  pauseSignal,
   onPlaybackStart,
 }) => {
   const [trackIndex, setTrackIndex] = useState(0);
@@ -111,11 +111,10 @@ export const SpotifyPicks: React.FC<SpotifyPicksProps> = ({
   }, [tracks, reloadKey, goToTrack, onPlaybackStart]);
 
   useEffect(() => {
-    if (pauseRequested) {
-      nearEndRef.current = false;
-      controllerRef.current?.pause();
-    }
-  }, [pauseRequested]);
+    if (pauseSignal === 0) return;
+    nearEndRef.current = false;
+    controllerRef.current?.pause();
+  }, [pauseSignal]);
 
   const handleReload = () => {
     setStatus('loading');
@@ -123,16 +122,13 @@ export const SpotifyPicks: React.FC<SpotifyPicksProps> = ({
   };
 
   return (
-    <section
-      aria-label="Spotify picks"
-      className="space-y-2 pb-3 border-b border-[var(--cafe-divider)]"
-    >
+    <section aria-label="Spotify preview player" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h4
           className="text-[10px] font-bold uppercase"
           style={{ fontFamily: 'var(--font-pixel)' }}
         >
-          AI Picks {trackIndex + 1}/{tracks.length}
+          Track {trackIndex + 1}/{tracks.length}
         </h4>
         <div className="flex gap-1.5">
           <button
@@ -156,15 +152,24 @@ export const SpotifyPicks: React.FC<SpotifyPicksProps> = ({
         </div>
       </div>
 
-      <div className="relative" style={{ height: PLAYER_HEIGHT }}>
+      {/* Spotify's own iframe cannot be restyled, so a pixel frame at least
+          seats it inside the cafe OS instead of floating on the window. */}
+      <div
+        className="relative overflow-hidden border-2"
+        style={{
+          height: PLAYER_HEIGHT,
+          backgroundColor: 'var(--cafe-surface-muted)',
+          borderColor: 'var(--cafe-border)',
+          boxShadow: '2px 2px 0px var(--cafe-shadow-color)',
+        }}
+      >
         <div ref={hostRef} className="h-full" />
         {status !== 'ready' && (
           <p
             role="status"
-            className="absolute inset-0 flex items-center justify-center text-center text-[11px] border-2 px-3 pointer-events-none"
+            className="absolute inset-0 flex items-center justify-center text-center text-[11px] px-3 pointer-events-none"
             style={{
               backgroundColor: 'var(--cafe-surface-muted)',
-              borderColor: 'var(--cafe-border)',
               color: 'var(--cafe-ink-muted)',
             }}
           >
