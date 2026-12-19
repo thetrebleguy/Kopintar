@@ -6,6 +6,7 @@ import {
   type AuthSubmitPayload,
 } from './AuthScreen';
 import {
+  clearSession,
   getCurrentSession,
   getSavedTheme,
   saveTheme,
@@ -36,6 +37,13 @@ export default function App() {
     setSession(result.session);
   };
 
+  const handleLogout = () => {
+    clearSession();
+    localStorage.removeItem('kopintar_user');
+    setAuthError(null);
+    setSession(null);
+  };
+
   if (!session) {
     return (
       <AuthScreen
@@ -51,5 +59,5 @@ export default function App() {
     );
   }
 
-  return <Home />;
+  return <Home onLogout={handleLogout} />;
 }
