@@ -6,7 +6,6 @@ import {
   type AuthSubmitPayload,
 } from './AuthScreen';
 import {
-  clearSession,
   getCurrentSession,
   getSavedTheme,
   saveTheme,
@@ -35,12 +34,6 @@ export default function App() {
     setAuthError(null);
     setThemeId(result.session.themeId);
     setSession(result.session);
-  };
-
-  const handleLogout = () => {
-    clearSession();
-    setAuthError(null);
-    setSession(null);
   };
 
   if (!session) {
