@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Home } from './pages/Home';
-import { AuthScreen, type AuthSession, type AuthSubmitPayload } from './AuthScreen';
+import {
+  AuthScreen,
+  type AuthSession,
+  type AuthSubmitPayload,
+} from './AuthScreen';
 import {
   clearSession,
   getCurrentSession,
@@ -11,7 +15,9 @@ import {
 
 export default function App() {
   const [themeId, setThemeId] = useState<string>(() => getSavedTheme('theme1'));
-  const [session, setSession] = useState<AuthSession | null>(() => getCurrentSession());
+  const [session, setSession] = useState<AuthSession | null>(() =>
+    getCurrentSession()
+  );
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
