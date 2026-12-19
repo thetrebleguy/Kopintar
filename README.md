@@ -123,6 +123,52 @@ npm run dev
 - Web App: `http://localhost:5173`
 - Build & Lint checks: `npm run build` and `npm run lint`
 
+### 4. Free Radio Music (Jamendo)
+
+The **Cafe Radio** window opens on its **Free Radio** tab, which streams
+Creative Commons tracks from Jamendo. It needs no listener account, no
+subscription and plays no ads, so it is the tier every user gets. Enabling it
+takes one free developer key.
+
+1. Register an application at [devportal.jamendo.com](https://devportal.jamendo.com) and copy its **Client ID**.
+   - If the form asks for a Redirect URI, any value works. Kopintar only reads
+     the public catalogue and never runs Jamendo's OAuth flow, so the field is
+     unused — `http://127.0.0.1:5173/` is a fine placeholder.
+   - Ignore the Client Secret. A secret must never reach frontend code.
+2. Create `frontend/.env.local` (git-ignored; see `frontend/.env.local.example`):
+
+   ```env
+   VITE_JAMENDO_CLIENT_ID=your_client_id_here
+   ```
+
+3. Restart `npm run dev`. The **Free Radio** tab appears and is selected by default.
+
+A single Client ID serves the whole team: unlike Spotify, Jamendo has no
+per-listener registration and no 25-user cap. The free tier covers 35,000
+requests a month for non-commercial use.
+
+**How the bandit drives it.** Each LinUCB audio arm maps to its own Jamendo
+query in `frontend/src/services/jamendo.ts`, so the model's decision is
+audible for every visitor rather than only for Spotify Premium subscribers:
+
+| Audio arm | Jamendo query |
+| :--- | :--- |
+| `deep_focus_ambient` | `ambient`, `meditation`, `soundscape` at `verylow`–`low` speed |
+| `moderate_lofi` | `lounge`, `chillout`, `jazz` at `low`–`medium` speed |
+| `energetic_instrumental` | `electronic`, `pop`, `funk` at `high`–`veryhigh` speed |
+| `silence_mode` | No request; the Quiet Corner marker is shown instead |
+
+Every query is filtered to instrumental tracks between 2 and 7 minutes and
+grouped by artist, so a batch of 20 comes from 20 different musicians.
+**Reshuffle** fetches a new batch from a random offset.
+
+Each playing track credits its artist with a link to their Jamendo page
+alongside the track's Creative Commons licence, as those licences require.
+
+> Without this key the Free Radio tab stays hidden and only the Spotify tab is
+> offered. `VITE_SPOTIFY_CLIENT_ID` is a separate and entirely optional key
+> that unlocks full-track playback for Spotify Premium accounts.
+
 ---
 
 ## Key API Endpoints

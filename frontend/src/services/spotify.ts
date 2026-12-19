@@ -64,3 +64,47 @@ export function spotifyUriToUrl(uri: string): string {
   const [, type, id] = uri.split(':');
   return `https://open.spotify.com/${type}/${id}`;
 }
+
+const OEMBED_URL = 'https://open.spotify.com/oembed';
+
+interface OEmbedResponse {
+  title?: string;
+  thumbnail_url?: string;
+}
+
+export interface SpotifyTrackPreview {
+  title: string;
+  thumbnail: string | null;
+}
+
+const titleCache = new Map<string, Promise<SpotifyTrackPreview>>();
+
+/**
+ * Looks up a track's title without any login: the catalogue CSV stores only
+ * URIs, and oEmbed is the one Spotify endpoint that needs no access token.
+ * Results are cached per URI because the menu re-renders as pages change.
+ */
+export function fetchTrackPreview(uri: string): Promise<SpotifyTrackPreview> {
+  const cached = titleCache.get(uri);
+  if (cached) return cached;
+
+  const request = fetch(
+    `${OEMBED_URL}?url=${encodeURIComponent(spotifyUriToUrl(uri))}`
+  )
+    .then(async (response) => {
+      if (!response.ok) throw new Error(`oEmbed failed (${response.status})`);
+      const data = (await response.json()) as OEmbedResponse;
+      return {
+        title: data.title?.trim() || 'Untitled track',
+        thumbnail: data.thumbnail_url ?? null,
+      };
+    })
+    .catch(() => {
+      // Keep the row usable rather than blanking the whole menu.
+      titleCache.delete(uri);
+      return { title: 'Track unavailable', thumbnail: null };
+    });
+
+  titleCache.set(uri, request);
+  return request;
+}

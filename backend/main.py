@@ -4,7 +4,7 @@ import os
 import pickle
 import random
 import threading
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AliasChoices, BaseModel, Field
 import numpy as np
@@ -312,6 +312,39 @@ async def decompose_session(
         quiz_count=quiz_count,
     )
     return SessionDecomposeResponse(**result)
+
+
+class MusicPoolResponse(BaseModel):
+    strategy: str
+    total: int
+    offset: int
+    uris: list[str]
+
+
+@app.get("/api/music/pool", response_model=MusicPoolResponse, tags=["Session"])
+def get_music_pool(
+    strategy: str = Query(..., description="Audio arm, e.g. moderate_lofi"),
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=50),
+):
+    """Page through the curated pool so the UI can offer a browsable menu.
+
+    `/api/session/recommend` only returns 3 random picks; this exposes the rest
+    of the arm's catalogue so a listener can choose tracks themselves.
+    """
+    _, music_pool = _ensure_resources_loaded(app)
+    if strategy not in music_pool:
+        raise HTTPException(
+            status_code=404, detail=f"Unknown audio strategy '{strategy}'."
+        )
+
+    uris = music_pool[strategy]
+    return MusicPoolResponse(
+        strategy=strategy,
+        total=len(uris),
+        offset=offset,
+        uris=uris[offset : offset + limit],
+    )
 
 
 if __name__ == "__main__":

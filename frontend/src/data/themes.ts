@@ -32,40 +32,14 @@ export const CAFE_THEMES: CafeThemeMeta[] = [
   },
 ];
 
-export const RADIO_STATIONS: RadioStation[] = [
-  {
-    id: 'moderate_lofi',
-    name: 'Warm Cafe Lo-Fi',
-    subtitle: 'Soft vinyl crackle & dusty rhodes',
-    bpmLabel: '74 BPM',
-    toneHz: 220,
-  },
-  {
-    id: 'deep_focus_ambient',
-    name: 'Deep Focus Ambient',
-    subtitle: 'Airy pad drones for heavy logic',
-    bpmLabel: '60 BPM',
-    toneHz: 174,
-  },
-  {
-    id: 'energetic_instrumental',
-    name: 'Matcha Morning Beats',
-    subtitle: 'Crisp acoustic pluck & gentle bounce',
-    bpmLabel: '92 BPM',
-    toneHz: 261.6,
-  },
-  {
-    id: 'vinyl_rain',
-    name: 'Rainy Window Pane',
-    subtitle: 'Steady cafe rain & distant cups',
-    bpmLabel: 'AMBIENT',
-    toneHz: 146.8,
-  },
-  {
-    id: 'silence_mode',
-    name: 'Quiet Corner Silence',
-    subtitle: 'Zero audio for calm breathing',
-    bpmLabel: 'MUTE',
-    toneHz: 0,
-  },
-];
+/**
+ * The only station left: the generated cafe/rain loops were retired once the
+ * Spotify catalogue landed. This one marks the bandit's silence_mode arm.
+ */
+export const QUIET_STATION: RadioStation = {
+  id: 'silence_mode',
+  name: 'Quiet Corner Silence',
+  subtitle: 'Zero audio for calm breathing',
+  bpmLabel: 'MUTE',
+  toneHz: 0,
+};
