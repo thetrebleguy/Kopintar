@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useSoundEffect } from '../hooks';
 import {
   PixelWindowCloseIcon,
   PixelWindowMinimizeIcon,
@@ -62,6 +63,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
 
   const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const { play: playSound } = useSoundEffect();
 
   const clampToViewport = useCallback((x: number, y: number) => {
     const el = windowRef.current;
@@ -228,6 +230,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
+                playSound('click', { volume: 0.35 });
                 onMinimize();
               }}
               aria-label={`Minimize ${title}`}
@@ -250,6 +253,7 @@ export const RetroWindow: React.FC<RetroWindowProps> = ({
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
+                playSound('click', { volume: 0.35 });
                 onClose();
               }}
               aria-label={`Close ${title}`}

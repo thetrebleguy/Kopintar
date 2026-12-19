@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSoundEffect } from '../../hooks';
 import {
   PixelCoffeeIcon,
   PixelMatchaIcon,
@@ -67,6 +68,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
   const [takeaway, setTakeaway] = useState('');
   const [savingFeedback, setSavingFeedback] = useState(false);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
+  const { play: playSound } = useSoundEffect();
 
   const completedSteps = steps.filter((s) => s.done).length;
   const { setupSnapshot, recommendation, source } = session;
@@ -78,6 +80,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
 
   const handleConfirmCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
+    playSound('confirm', { volume: 0.5 });
     const chosenFlow =
       FLOW_OPTIONS.find((opt) => opt.id === flowRating) ?? FLOW_OPTIONS[1];
 
@@ -223,6 +226,12 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
                             key={optIdx}
                             type="button"
                             onClick={() => {
+                              playSound(
+                                optIdx === item.correct_index
+                                  ? 'quiz_correct'
+                                  : 'quiz_incorrect',
+                                { volume: 0.5 }
+                              );
                               setSelectedAnswers((prev) => ({
                                 ...prev,
                                 [qIdx]: optIdx,
@@ -276,6 +285,7 @@ export const QuizCheckoutWindow: React.FC<QuizCheckoutWindowProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => {
+                    playSound('retro_button_normal', { volume: 0.35 });
                     setFlowRating(opt.id);
                     setSavedMessage(null);
                   }}

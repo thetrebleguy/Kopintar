@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSoundEffect } from '../../hooks';
 import { PixelCpuIcon, RetroWindow } from '../../os';
 import type { AILogEntry, AudioStrategy } from '../../types';
 
@@ -57,6 +58,7 @@ export const AILogWindow: React.FC<AILogWindowProps> = ({
   logs,
   onClearLogs,
 }) => {
+  const { play: playSound } = useSoundEffect();
   const countsByArm = BANDIT_ARMS.reduce<Record<AudioStrategy, number>>(
     (acc, arm) => {
       acc[arm.id] = logs.filter((entry) => entry.audioStrategy === arm.id).length;
@@ -202,7 +204,10 @@ export const AILogWindow: React.FC<AILogWindowProps> = ({
             {totalSelections > 0 && onClearLogs && (
               <button
                 type="button"
-                onClick={onClearLogs}
+                onClick={() => {
+                  playSound('retro_button_normal', { volume: 0.35 });
+                  onClearLogs();
+                }}
                 className="text-[11px] underline cursor-pointer"
                 style={{ color: 'var(--cafe-rose)' }}
               >

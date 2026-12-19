@@ -1,10 +1,28 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-export type SoundEffectKey = 'click' | 'bell' | 'cafe' | 'rain';
+export type SoundEffectKey =
+  | 'click'
+  | 'bell'
+  | 'brew'
+  | 'confirm'
+  | 'page'
+  | 'quiz_correct'
+  | 'quiz_incorrect'
+  | 'retro_button_normal'
+  | 'switch'
+  | 'cafe'
+  | 'rain';
 
 const SOUND_PATHS: Record<SoundEffectKey, string> = {
   click: '/assets/audio/click.mp3',
   bell: '/assets/audio/bell.mp3',
+  brew: '/assets/audio/brew.mp3',
+  confirm: '/assets/audio/confirm.mp3',
+  page: '/assets/audio/page.mp3',
+  quiz_correct: '/assets/audio/quiz_correct.mp3',
+  quiz_incorrect: '/assets/audio/quiz_incorrect.mp3',
+  retro_button_normal: '/assets/audio/retro_button_normal.mp3',
+  switch: '/assets/audio/switch.mp3',
   cafe: '/assets/audio/cafe.mp3',
   rain: '/assets/audio/rain.mp3',
 };

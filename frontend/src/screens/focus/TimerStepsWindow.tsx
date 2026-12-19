@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSoundEffect } from '../../hooks';
 import {
   PixelCoffeeIcon,
   PixelMatchaIcon,
@@ -59,6 +60,7 @@ export const TimerStepsWindow: React.FC<TimerStepsWindowProps> = ({
   onRemoveStep,
 }) => {
   const [newStepText, setNewStepText] = useState('');
+  const { play: playSound } = useSoundEffect();
 
   const { setupSnapshot, recommendation } = session;
   const progress =
@@ -170,7 +172,10 @@ export const TimerStepsWindow: React.FC<TimerStepsWindowProps> = ({
           <div className="flex flex-wrap items-center justify-center gap-1.5">
             <button
               type="button"
-              onClick={onToggleRun}
+              onClick={() => {
+                playSound('retro_button_normal', { volume: 0.4 });
+                onToggleRun();
+              }}
               className="retro-btn px-4 py-1.5 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer"
               style={{
                 fontFamily: 'var(--font-pixel)',
@@ -188,7 +193,10 @@ export const TimerStepsWindow: React.FC<TimerStepsWindowProps> = ({
 
             <button
               type="button"
-              onClick={onReset}
+              onClick={() => {
+                playSound('retro_button_normal', { volume: 0.4 });
+                onReset();
+              }}
               className="retro-btn px-2.5 py-1.5 text-[10px] font-bold uppercase cursor-pointer"
               style={{
                 fontFamily: 'var(--font-pixel)',
@@ -201,7 +209,10 @@ export const TimerStepsWindow: React.FC<TimerStepsWindowProps> = ({
 
             <button
               type="button"
-              onClick={() => onAddMinutes(5)}
+              onClick={() => {
+                playSound('retro_button_normal', { volume: 0.4 });
+                onAddMinutes(5);
+              }}
               className="retro-btn px-2.5 py-1.5 text-[10px] font-bold uppercase cursor-pointer"
               style={{
                 fontFamily: 'var(--font-pixel)',

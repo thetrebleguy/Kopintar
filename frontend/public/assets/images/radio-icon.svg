@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" shape-rendering="crispEdges">
+  <!-- Carry handle -->
+  <rect x="7" y="3" width="10" height="3" fill="#2D241E" />
+  <rect x="8" y="4" width="8" height="2" fill="#A9B1BA" />
+  <!-- Boombox outer casing -->
+  <rect x="2" y="7" width="20" height="14" fill="#2D241E" />
+  <rect x="3" y="8" width="18" height="12" fill="#C7CDD4" />
+  <rect x="3" y="8" width="18" height="1" fill="#F2F5F8" />
+  <!-- Top tuner strip -->
+  <rect x="5" y="9" width="14" height="2" fill="#2D241E" />
+  <rect x="6" y="9" width="8" height="1" fill="#63C784" />
+  <rect x="15" y="9" width="3" height="1" fill="#D97736" />
+  <!-- Left speaker -->
+  <rect x="4" y="12" width="5" height="6" fill="#2D241E" />
+  <rect x="5" y="13" width="3" height="4" fill="#4B525A" />
+  <rect x="6" y="14" width="1" height="2" fill="#8E96A0" />
+  <!-- Center cassette deck -->
+  <rect x="10" y="12" width="4" height="5" fill="#2D241E" />
+  <rect x="11" y="13" width="2" height="3" fill="#FFFDF8" />
+  <rect x="11" y="14" width="1" height="1" fill="#D97736" />
+  <!-- Right speaker -->
+  <rect x="15" y="12" width="5" height="6" fill="#2D241E" />
+  <rect x="16" y="13" width="3" height="4" fill="#4B525A" />
+  <rect x="17" y="14" width="1" height="2" fill="#8E96A0" />
+</svg>
