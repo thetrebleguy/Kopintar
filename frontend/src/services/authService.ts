@@ -69,7 +69,14 @@ export function submitAuth(params: {
       themeId: params.themeId,
     };
 
+    console.log(
+      '[authService] register attempt:',
+      normalizedEmail,
+      'current count:',
+      users.length
+    );
     writeUsers([...users, newUser]);
+    console.log('[authService] users after write:', readUsers().length);
 
     const session: AuthSession = {
       name: newUser.name,
