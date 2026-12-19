@@ -45,13 +45,19 @@ export function AuthScreen({
     document.documentElement.dataset.theme = themeId;
   }, [themeId]);
 
-  const displayedError = externalError || errorMessage;
+  useEffect(() => {
+    if (externalError) {
+      setErrorMessage(externalError);
+    }
+  }, [externalError]);
+
+  const displayedError = errorMessage || externalError;
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    const trimmedEmail = email.trim();
+    const normalizedEmail = email.trim().toLowerCase();
     const trimmedName = name.trim();
 
     if (mode === 'register' && trimmedName.length < 2) {
@@ -59,7 +65,7 @@ export function AuthScreen({
       return;
     }
 
-    if (!trimmedEmail) {
+    if (!normalizedEmail) {
       setErrorMessage('Email wajib diisi.');
       return;
     }
@@ -72,13 +78,14 @@ export function AuthScreen({
     const payload: AuthSubmitPayload = {
       mode,
       name: mode === 'register' ? trimmedName : undefined,
-      email: trimmedEmail,
+      email: normalizedEmail,
       password,
       themeId,
     };
 
     if (onSubmitAuth) {
       onSubmitAuth(payload);
+      setPassword('');
       return;
     }
 
@@ -87,6 +94,7 @@ export function AuthScreen({
       email: payload.email,
       themeId: payload.themeId,
     });
+    setPassword('');
   };
 
   return (
@@ -131,6 +139,7 @@ export function AuthScreen({
               onClick={() => {
                 setMode('login');
                 setErrorMessage(null);
+                setPassword('');
               }}
               className="retro-btn py-2 font-pixel text-xs uppercase cursor-pointer"
               style={{
@@ -149,6 +158,7 @@ export function AuthScreen({
               onClick={() => {
                 setMode('register');
                 setErrorMessage(null);
+                setPassword('');
               }}
               className="retro-btn py-2 font-pixel text-xs uppercase cursor-pointer"
               style={{
