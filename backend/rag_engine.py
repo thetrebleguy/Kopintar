@@ -489,6 +489,16 @@ def decompose_study_session(
             f"questions (`quiz`) tailored to {normalized_cat} work on '{clean_title}'."
         )
 
+    step_guidance = (
+        "\n- If task_title is very short or generic (e.g. 'Test', 'Study', 'Work', 'Tugas') "
+        "with no PDF or notes context, do NOT invent overly formal project-management steps "
+        "(such as 'Define test scope' or 'Validate criteria and resources'). Instead, return "
+        "lightweight, honest setup/focus milestones (e.g. write down the exact goal in Quick "
+        "Notes, open the main reference material, do one focused sprint, and review)."
+        if (not has_pdf and not top_chunks)
+        else ""
+    )
+
     system_prompt = (
         "You are Kopintar's cozy, structured study and focus coach. "
         "Return ONLY valid JSON matching the exact schema requested. "
@@ -524,6 +534,7 @@ def decompose_study_session(
         "Constraints:\n"
         f"- micro_steps must contain between 2 and 4 steps, and the sum of duration_minutes MUST equal {safe_minutes}.\n"
         f"- quiz should contain {quiz_count_instruction} multiple-choice questions, each with 4 options and correct_index in 0..3."
+        f"{step_guidance}"
     )
 
     try:
