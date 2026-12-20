@@ -257,21 +257,21 @@ export const TimerStepsWindow: React.FC<TimerStepsWindowProps> = ({
             </span>
           </div>
 
-          <ul className="space-y-1.5">
+          <ul className="space-y-1.5 max-h-[190px] overflow-y-auto pixel-scroll pr-1">
             {steps.map((step) => (
               <li
                 key={step.id}
-                className="flex items-center justify-between gap-2 py-0.5"
+                className="flex items-start justify-between gap-2 py-0.5"
               >
-                <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
+                <label className="flex items-start gap-2 min-w-0 cursor-pointer flex-1">
                   <input
                     type="checkbox"
                     checked={step.done}
                     onChange={() => onToggleStep(step.id)}
-                    className="w-3.5 h-3.5 accent-[var(--cafe-matcha)] cursor-pointer shrink-0"
+                    className="mt-0.5 w-3.5 h-3.5 accent-[var(--cafe-matcha)] cursor-pointer shrink-0"
                   />
                   <span
-                    className={`text-xs truncate ${
+                    className={`text-xs leading-snug break-words ${
                       step.done ? 'line-through opacity-55' : ''
                     }`}
                   >
