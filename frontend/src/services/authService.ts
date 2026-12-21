@@ -1,4 +1,5 @@
 import type { AuthMode, AuthSession } from '../AuthScreen';
+import { getUiPaletteForTheme } from '../data/themes';
 
 interface StoredUser {
   name: string;
@@ -30,7 +31,23 @@ export function getSavedTheme(fallback = 'theme1'): string {
 
 export function saveTheme(themeId: string): void {
   localStorage.setItem(THEME_KEY, themeId);
-  document.documentElement.dataset.theme = themeId;
+  document.documentElement.dataset.theme = getUiPaletteForTheme(themeId);
+  document.documentElement.dataset.themeId = themeId;
+}
+
+export function updateSessionTheme(themeId: string): void {
+  saveTheme(themeId);
+  const current = getCurrentSession();
+  if (!current) return;
+
+  const updatedSession: AuthSession = { ...current, themeId };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(updatedSession));
+
+  const users = readUsers();
+  const nextUsers = users.map((u) =>
+    u.email === current.email ? { ...u, themeId } : u
+  );
+  writeUsers(nextUsers);
 }
 
 export function getCurrentSession(): AuthSession | null {
@@ -93,10 +110,16 @@ export function submitAuth(params: {
     return { ok: false, message: 'Email atau password salah.' };
   }
 
+  const selectedThemeId = params.themeId || found.themeId;
+  const updatedUsers = users.map((u) =>
+    u.email === found.email ? { ...u, themeId: selectedThemeId } : u
+  );
+  writeUsers(updatedUsers);
+
   const session: AuthSession = {
     name: found.name,
     email: found.email,
-    themeId: params.themeId || found.themeId,
+    themeId: selectedThemeId,
   };
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   saveTheme(session.themeId);

@@ -11,18 +11,31 @@ import {
   getSavedTheme,
   saveTheme,
   submitAuth,
+  updateSessionTheme,
 } from './services';
 
 export default function App() {
-  const [themeId, setThemeId] = useState<string>(() => getSavedTheme('theme1'));
   const [session, setSession] = useState<AuthSession | null>(() =>
     getCurrentSession()
+  );
+  const [themeId, setThemeId] = useState<string>(
+    () => getCurrentSession()?.themeId || getSavedTheme('theme1')
   );
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     saveTheme(themeId);
   }, [themeId]);
+
+  const handleChangeTheme = (nextThemeId: string) => {
+    setThemeId(nextThemeId);
+    if (session) {
+      updateSessionTheme(nextThemeId);
+      setSession((prev) => (prev ? { ...prev, themeId: nextThemeId } : prev));
+    } else {
+      saveTheme(nextThemeId);
+    }
+  };
 
   const handleSubmitAuth = (payload: AuthSubmitPayload) => {
     const result = submitAuth(payload);
@@ -49,6 +62,7 @@ export default function App() {
       <AuthScreen
         initialThemeId={themeId}
         externalError={authError}
+        onThemeChange={handleChangeTheme}
         onSubmitAuth={handleSubmitAuth}
         onSuccess={(nextSession) => {
           setAuthError(null);
@@ -59,5 +73,11 @@ export default function App() {
     );
   }
 
-  return <Home onLogout={handleLogout} />;
+  return (
+    <Home
+      themeId={themeId}
+      onChangeTheme={handleChangeTheme}
+      onLogout={handleLogout}
+    />
+  );
 }

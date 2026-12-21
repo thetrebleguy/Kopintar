@@ -2,10 +2,16 @@ import React from 'react';
 import { DesktopShell } from '../os';
 
 interface HomeProps {
+  themeId: string;
+  onChangeTheme?: (themeId: string) => void;
   onLogout?: () => void;
 }
 
-export const Home: React.FC<HomeProps> = ({ onLogout }) => {
+export const Home: React.FC<HomeProps> = ({
+  themeId,
+  onChangeTheme,
+  onLogout,
+}) => {
   const handleClick = () => {
     if (onLogout) {
       onLogout();
@@ -18,7 +24,7 @@ export const Home: React.FC<HomeProps> = ({ onLogout }) => {
 
   return (
     <div className="relative h-full w-full">
-      <DesktopShell />
+      <DesktopShell themeId={themeId} onChangeTheme={onChangeTheme} />
 
       <button
         type="button"

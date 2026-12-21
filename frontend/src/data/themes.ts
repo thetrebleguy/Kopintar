@@ -94,3 +94,19 @@ export const THEMES: ThemeOption[] = [
   { id: 'theme14', label: 'Autumn Park', gif: '/assets/images/theme14.gif', scheme: 'dark' },
   { id: 'theme15', label: 'Desert Oasis Night', gif: '/assets/images/theme15.gif', scheme: 'dark' },
 ];
+
+export function getThemeOption(themeId: string): ThemeOption {
+  return THEMES.find((t) => t.id === themeId) ?? THEMES[0];
+}
+
+export function getUiPaletteForTheme(themeId: string): CafeThemeId {
+  if (
+    themeId === 'morning-latte' ||
+    themeId === 'rainy-matcha' ||
+    themeId === 'midnight-espresso'
+  ) {
+    return themeId;
+  }
+  const theme = getThemeOption(themeId);
+  return theme.scheme === 'dark' ? 'midnight-espresso' : 'morning-latte';
+}

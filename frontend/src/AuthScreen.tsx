@@ -1,5 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { THEMES } from './data/themes';
+import {
+  THEMES,
+  getUiPaletteForTheme,
+} from './data/themes';
+import { CafeBackdrop } from './os';
 
 export type AuthMode = 'login' | 'register';
 
@@ -20,6 +24,7 @@ export interface AuthSubmitPayload {
 export interface AuthScreenProps {
   initialThemeId?: string;
   externalError?: string | null;
+  onThemeChange?: (themeId: string) => void;
   onSuccess?: (session: AuthSession) => void;
   onSubmitAuth?: (payload: AuthSubmitPayload) => void;
 }
@@ -27,29 +32,24 @@ export interface AuthScreenProps {
 export function AuthScreen({
   initialThemeId = 'theme1',
   externalError = null,
+  onThemeChange,
   onSuccess,
   onSubmitAuth,
 }: AuthScreenProps) {
-  const [themeId, setThemeId] = useState<string>(initialThemeId);
+  const [localThemeId, setLocalThemeId] = useState<string>(initialThemeId);
   const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    setThemeId(initialThemeId);
-  }, [initialThemeId]);
+  const themeId = onThemeChange ? initialThemeId : localThemeId;
+  const uiPalette = getUiPaletteForTheme(themeId);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = themeId;
-  }, [themeId]);
-
-  useEffect(() => {
-    if (externalError) {
-      setErrorMessage(externalError);
-    }
-  }, [externalError]);
+    document.documentElement.dataset.theme = uiPalette;
+    document.documentElement.dataset.themeId = themeId;
+  }, [themeId, uiPalette]);
 
   const displayedError = errorMessage || externalError;
 
@@ -98,8 +98,13 @@ export function AuthScreen({
   };
 
   return (
-    <main className="cafe-pixel-wallpaper min-h-screen flex items-center justify-center p-4">
-      <section className="retro-window-frame w-full max-w-md overflow-hidden">
+    <main
+      data-theme={uiPalette}
+      className="cafe-pixel-wallpaper relative min-h-screen flex items-center justify-center p-4 overflow-hidden"
+    >
+      <CafeBackdrop themeId={themeId} showCafeScene showAmbience />
+
+      <section className="retro-window-frame relative z-10 w-full max-w-md overflow-hidden">
         {/* Titlebar Cafe OS */}
         <header
           className="flex items-center justify-between gap-2 px-3 py-2 border-b-2"
@@ -116,7 +121,11 @@ export function AuthScreen({
           <select
             aria-label="Pilih tema"
             value={themeId}
-            onChange={(e) => setThemeId(e.target.value)}
+            onChange={(e) => {
+              const nextThemeId = e.target.value;
+              setLocalThemeId(nextThemeId);
+              onThemeChange?.(nextThemeId);
+            }}
             className="retro-btn px-2 py-0.5 text-xs font-mono shrink-0"
             style={{
               backgroundColor: 'var(--cafe-surface)',
