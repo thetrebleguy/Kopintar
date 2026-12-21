@@ -3,13 +3,23 @@ import { DesktopShell } from '../os';
 
 interface HomeProps {
   themeId: string;
+  displayName?: string;
+  cupsBrewed?: number;
+  supabaseConnected?: boolean;
   onChangeTheme?: (themeId: string) => void;
+  onUpdateDisplayName?: (name: string) => void;
+  onIncrementCupsBrewed?: () => void;
   onLogout?: () => void;
 }
 
 export const Home: React.FC<HomeProps> = ({
   themeId,
+  displayName = 'Regular Guest',
+  cupsBrewed = 0,
+  supabaseConnected = false,
   onChangeTheme,
+  onUpdateDisplayName,
+  onIncrementCupsBrewed,
   onLogout,
 }) => {
   const handleClick = () => {
@@ -24,7 +34,15 @@ export const Home: React.FC<HomeProps> = ({
 
   return (
     <div className="relative h-full w-full">
-      <DesktopShell themeId={themeId} onChangeTheme={onChangeTheme} />
+      <DesktopShell
+        themeId={themeId}
+        displayName={displayName}
+        cupsBrewed={cupsBrewed}
+        supabaseConnected={supabaseConnected}
+        onChangeTheme={onChangeTheme}
+        onUpdateDisplayName={onUpdateDisplayName}
+        onIncrementCupsBrewed={onIncrementCupsBrewed}
+      />
 
       <button
         type="button"

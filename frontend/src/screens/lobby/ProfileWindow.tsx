@@ -16,6 +16,9 @@ interface ProfileWindowProps {
   onMinimize: () => void;
   onClose: () => void;
   favoriteDrink: DrinkOption;
+  displayName?: string;
+  supabaseConnected?: boolean;
+  onUpdateDisplayName?: (name: string) => void;
   sessionsCompleted: number;
 }
 
@@ -28,9 +31,22 @@ export const ProfileWindow: React.FC<ProfileWindowProps> = ({
   onMinimize,
   onClose,
   favoriteDrink,
+  displayName = 'Regular Guest',
+  supabaseConnected = false,
+  onUpdateDisplayName,
   sessionsCompleted,
 }) => {
-  const [guestName, setGuestName] = useState('Regular Guest');
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const guestName = draftName ?? displayName;
+
+  const commitName = () => {
+    if (draftName === null) return;
+    const trimmed = draftName.trim();
+    if (trimmed && trimmed !== displayName) {
+      onUpdateDisplayName?.(trimmed);
+    }
+    setDraftName(null);
+  };
 
   return (
     <RetroWindow
@@ -73,7 +89,13 @@ export const ProfileWindow: React.FC<ProfileWindowProps> = ({
               id="profile-guest-name"
               type="text"
               value={guestName}
-              onChange={(e) => setGuestName(e.target.value)}
+              onChange={(e) => setDraftName(e.target.value)}
+              onBlur={commitName}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                }
+              }}
               className="w-full mt-0.5 px-2 py-1 border border-[var(--cafe-border)] text-xs font-semibold focus:outline-none"
               style={{ backgroundColor: 'var(--cafe-surface-muted)' }}
             />
@@ -95,7 +117,7 @@ export const ProfileWindow: React.FC<ProfileWindowProps> = ({
               className="text-2xl leading-tight font-bold"
               style={{ fontFamily: 'var(--font-vt)' }}
             >
-              {sessionsCompleted + 4}
+              {sessionsCompleted}
             </p>
           </div>
 
@@ -124,8 +146,9 @@ export const ProfileWindow: React.FC<ProfileWindowProps> = ({
           className="text-[11px] leading-relaxed"
           style={{ color: 'var(--cafe-ink-muted)' }}
         >
-          Guestbook registration &amp; saved study streaks will sync here once
-          the Register screen is connected.
+          {supabaseConnected
+            ? 'Your seat name, theme, and cups brewed sync automatically with your Supabase account.'
+            : 'Saved locally in this browser. Connect Supabase to sync across devices.'}
         </p>
       </div>
     </RetroWindow>

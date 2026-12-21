@@ -32,7 +32,6 @@ import type {
   DesktopPreferences,
   PreparedStudySession,
   QuizQuestion,
-  RadioStation,
   StudySetupState,
   StudyStep,
   WindowId,
@@ -87,12 +86,22 @@ function formatCurrentTime(): string {
 
 interface DesktopShellProps {
   themeId: string;
+  displayName?: string;
+  cupsBrewed?: number;
+  supabaseConnected?: boolean;
   onChangeTheme?: (themeId: string) => void;
+  onUpdateDisplayName?: (name: string) => void;
+  onIncrementCupsBrewed?: () => void;
 }
 
 export const DesktopShell: React.FC<DesktopShellProps> = ({
   themeId,
+  displayName = 'Regular Guest',
+  cupsBrewed,
+  supabaseConnected = false,
   onChangeTheme,
+  onUpdateDisplayName,
+  onIncrementCupsBrewed,
 }) => {
   const [mode, setMode] = useState<DesktopMode>('lobby');
   const [localThemeId, setLocalThemeId] = useState<string>(themeId);
@@ -142,11 +151,12 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
   const [steps, setSteps] = useState<StudyStep[]>([]);
   const [sessionQuiz, setSessionQuiz] = useState<QuizQuestion[]>([]);
   const [notes, setNotes] = useState('');
-  const [stationId, setStationId] =
-    useState<RadioStation['id']>('moderate_lofi');
+  const [sessionTracks, setSessionTracks] = useState<string[]>([]);
   const [aiLogs, setAiLogs] = useState<AILogEntry[]>(() => loadStoredAiLogs());
-  const [sessionsCompleted, setSessionsCompleted] = useState(0);
+  const [localSessionsCompleted, setLocalSessionsCompleted] = useState(0);
   const { play: playSound } = useSoundEffect();
+  const sessionsCompleted =
+    typeof cupsBrewed === 'number' ? cupsBrewed : localSessionsCompleted;
 
   const selectedDrink = useMemo(
     () => DRINK_MENU.find((d) => d.id === setup.drinkId) ?? DRINK_MENU[0],
@@ -176,7 +186,11 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
 
   const enterCheckoutMode = useCallback(() => {
     setTimerRunning(false);
-    setSessionsCompleted((c) => c + 1);
+    if (onIncrementCupsBrewed) {
+      onIncrementCupsBrewed();
+    } else {
+      setLocalSessionsCompleted((c) => c + 1);
+    }
     if (preferences.soundChime) {
       playSound('bell', { volume: 0.7 });
     }
@@ -192,7 +206,12 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
       checkout: { isOpen: true, isMinimized: false },
     });
     bringToFront('checkout');
-  }, [preferences.soundChime, playSound, bringToFront]);
+  }, [
+    onIncrementCupsBrewed,
+    preferences.soundChime,
+    playSound,
+    bringToFront,
+  ]);
 
   useEffect(() => {
     if (mode !== 'focus' || !timerRunning) return;
@@ -260,7 +279,7 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
     setPreparedSession(updatedSession);
     setSteps(plannedSteps);
     setSessionQuiz(quiz);
-    setStationId(updatedSession.recommendation.audio_strategy);
+    setSessionTracks(updatedSession.recommendation.spotify_tracks);
     setTotalSeconds(minutesOverride * 60);
     setRemainingSeconds(minutesOverride * 60);
     setTimerRunning(true);
@@ -553,6 +572,9 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
           onBrewPlan={handleBrewPlan}
           onEnterFocus={handleEnterFocus}
           favoriteDrink={selectedDrink}
+          displayName={displayName}
+          supabaseConnected={supabaseConnected}
+          onUpdateDisplayName={onUpdateDisplayName}
           sessionsCompleted={sessionsCompleted}
           aiLogs={aiLogs}
           onClearAiLogs={() => {
@@ -631,8 +653,20 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
         onFocus={() => bringToFront('radio')}
         onMinimize={() => minimizeWindow('radio')}
         onClose={() => closeWindow('radio')}
-        selectedStationId={stationId}
-        onSelectStation={setStationId}
+        strategy={
+          preparedSession?.recommendation.audio_strategy ?? 'moderate_lofi'
+        }
+        tracks={sessionTracks}
+        onAddTrack={(uri) => {
+          playSound('confirm', { volume: 0.35 });
+          setSessionTracks((prev) =>
+            prev.includes(uri) ? prev : [...prev, uri]
+          );
+        }}
+        onRemoveTrack={(uri) => {
+          playSound('page', { volume: 0.35 });
+          setSessionTracks((prev) => prev.filter((t) => t !== uri));
+        }}
       />
 
       <QuickNotesWindow

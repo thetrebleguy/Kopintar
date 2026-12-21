@@ -32,6 +32,9 @@ interface LobbyScreenProps {
     quiz: QuizQuestion[]
   ) => void;
   favoriteDrink: DrinkOption;
+  displayName?: string;
+  supabaseConnected?: boolean;
+  onUpdateDisplayName?: (name: string) => void;
   sessionsCompleted: number;
   aiLogs: AILogEntry[];
   onClearAiLogs: () => void;
@@ -51,6 +54,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   onBrewPlan,
   onEnterFocus,
   favoriteDrink,
+  displayName,
+  supabaseConnected,
+  onUpdateDisplayName,
   sessionsCompleted,
   aiLogs,
   onClearAiLogs,
@@ -82,6 +88,9 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         onMinimize={() => onMinimizeWindow('profile')}
         onClose={() => onCloseWindow('profile')}
         favoriteDrink={favoriteDrink}
+        displayName={displayName}
+        supabaseConnected={supabaseConnected}
+        onUpdateDisplayName={onUpdateDisplayName}
         sessionsCompleted={sessionsCompleted}
       />
 

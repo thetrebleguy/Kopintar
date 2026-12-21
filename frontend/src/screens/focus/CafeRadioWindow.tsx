@@ -1,8 +1,12 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { PixelRadioIcon, RetroWindow } from '../../os';
-import { RADIO_STATIONS } from '../../data/themes';
-import { useSoundEffect } from '../../hooks';
-import type { RadioStation } from '../../types';
+import { QUIET_STATION } from '../../data/themes';
+import { CafeMenu } from './CafeMenu';
+import { SpotifyDeck } from './SpotifyDeck';
+import { FreeRadioDeck } from './FreeRadioDeck';
+import { isJamendoConfigured, isSilentArm } from '../../services/jamendo';
+import { fetchTrackPreview } from '../../services/spotify';
+import type { AudioStrategy, PlayerId } from '../../types';
 
 interface CafeRadioWindowProps {
   isOpen: boolean;
@@ -12,9 +16,15 @@ interface CafeRadioWindowProps {
   onFocus: () => void;
   onMinimize: () => void;
   onClose: () => void;
-  selectedStationId: RadioStation['id'];
-  onSelectStation: (id: RadioStation['id']) => void;
+  /** Audio arm the LinUCB bandit chose for this session */
+  strategy: AudioStrategy;
+  /** Spotify URIs queued for this session; starts as the AI's 3 picks */
+  tracks: string[];
+  onAddTrack: (uri: string) => void;
+  onRemoveTrack: (uri: string) => void;
 }
+
+const pixelLabel: React.CSSProperties = { fontFamily: 'var(--font-pixel)' };
 
 export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
   isOpen,
@@ -24,255 +34,221 @@ export const CafeRadioWindow: React.FC<CafeRadioWindowProps> = ({
   onFocus,
   onMinimize,
   onClose,
-  selectedStationId,
-  onSelectStation,
+  strategy,
+  tracks,
+  onAddTrack,
+  onRemoveTrack,
 }) => {
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [volume, setVolume] = useState(35);
+  /**
+    * Which player currently holds the floor. A plain counter made each player
+    * obey its own "stop" signal, so starting playback paused it instantly.
+    */
+  const [activePlayer, setActivePlayer] = useState<PlayerId | null>(null);
+  // Free radio leads when it is available: it is the tier everyone can hear.
+  const [source, setSource] = useState<'free' | 'spotify'>(() =>
+    isJamendoConfigured() ? 'free' : 'spotify'
+  );
+  const [queueTitles, setQueueTitles] = useState<Record<string, string>>({});
 
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const gainRef = useRef<GainNode | null>(null);
-  const oscRef = useRef<OscillatorNode | null>(null);
-  const volumeRef = useRef<number>(volume);
-  const { play: playSound, stopAll: stopAudioFiles, setVolume: setAudioVolume } =
-    useSoundEffect();
+  const claimFree = useCallback(() => setActivePlayer('free'), []);
+  const claimSpotify = useCallback(() => setActivePlayer('spotify'), []);
+  const claimPreview = useCallback(() => setActivePlayer('preview'), []);
 
-  const activeStation =
-    RADIO_STATIONS.find((s) => s.id === selectedStationId) ??
-    RADIO_STATIONS[0];
+  /** Everyone but the holder stands down. */
+  const standDown = (id: PlayerId) =>
+    activePlayer !== null && activePlayer !== id;
 
-  const stopSynth = useCallback(() => {
-    if (oscRef.current) {
-      try {
-        oscRef.current.stop();
-        oscRef.current.disconnect();
-      } catch {
-        // Ignore already stopped oscillator
-      }
-      oscRef.current = null;
-    }
-    if (gainRef.current) {
-      gainRef.current.disconnect();
-      gainRef.current = null;
-    }
-  }, []);
+  const isQuietSession = strategy === 'silence_mode';
+  const hasFreeRadio = isJamendoConfigured() && !isSilentArm(strategy);
 
-  const startSynth = useCallback((toneHz: number) => {
-    if (toneHz === 0) return;
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
-      if (!audioCtxRef.current) {
-        audioCtxRef.current = new AudioCtx();
-      }
-      const ctx = audioCtxRef.current;
-      if (ctx.state === 'suspended') {
-        void ctx.resume();
-      }
-
-      stopSynth();
-      const osc = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
-
-      osc.type = 'sine';
-      osc.frequency.value = toneHz;
-      filter.type = 'lowpass';
-      filter.frequency.value = 340;
-      gain.gain.value = (volumeRef.current / 100) * 0.04;
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-
-      oscRef.current = osc;
-      gainRef.current = gain;
-    } catch {
-      // Browser audio context unavailable
-    }
-  }, [stopSynth]);
-
-  useEffect(() => {
-    if (!isPlaying || activeStation.toneHz === 0) {
-      stopAudioFiles();
-      stopSynth();
-      return;
-    }
-
-    stopAudioFiles();
-    stopSynth();
-
-    const soundKey = activeStation.id === 'vinyl_rain' ? 'rain' : 'cafe';
-    playSound(soundKey, {
-      loop: true,
-      volume: volumeRef.current / 100,
-      onFallback: () => startSynth(activeStation.toneHz),
+  // Queue rows need titles too, and the lookup is cached per URI.
+  React.useEffect(() => {
+    let cancelled = false;
+    tracks.forEach((uri) => {
+      void fetchTrackPreview(uri).then(({ title }) => {
+        if (cancelled) return;
+        setQueueTitles((prev) => (prev[uri] ? prev : { ...prev, [uri]: title }));
+      });
     });
-
     return () => {
-      stopAudioFiles();
-      stopSynth();
+      cancelled = true;
     };
-  }, [
-    isPlaying,
-    activeStation.id,
-    activeStation.toneHz,
-    playSound,
-    stopAudioFiles,
-    startSynth,
-    stopSynth,
-  ]);
-
-  useEffect(() => {
-    volumeRef.current = volume;
-    setAudioVolume('cafe', volume / 100);
-    setAudioVolume('rain', volume / 100);
-    if (gainRef.current) {
-      gainRef.current.gain.value = (volume / 100) * 0.04;
-    }
-  }, [volume, setAudioVolume]);
-
-  useEffect(() => {
-    return () => {
-      stopAudioFiles();
-      stopSynth();
-      if (audioCtxRef.current) {
-        void audioCtxRef.current.close();
-      }
-    };
-  }, [stopAudioFiles, stopSynth]);
-
-  const isMutedStation = activeStation.toneHz === 0;
+  }, [tracks]);
 
   return (
     <RetroWindow
       title="Cafe Radio"
-      badge={isPlaying && !isMutedStation ? 'ON AIR' : undefined}
+      badge={tracks.length > 0 ? `${tracks.length} CUPS` : undefined}
       icon={<PixelRadioIcon size={13} />}
       isOpen={isOpen}
       isMinimized={isMinimized}
+      keepMounted
       isActive={isActive}
       zIndex={zIndex}
       initialOffset={{ x: -200, y: -30 }}
       onFocus={onFocus}
       onMinimize={onMinimize}
       onClose={onClose}
-      className="w-[90vw] max-w-[320px]"
+      className="w-[90vw] max-w-[360px]"
     >
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--cafe-divider)]">
-          <div className="min-w-0">
-            <h3
-              className="text-[11px] font-bold uppercase truncate"
-              style={{ fontFamily: 'var(--font-pixel)' }}
-            >
-              {activeStation.name}
-            </h3>
-            <p
-              className="text-[11px] mt-0.5 truncate"
-              style={{ color: 'var(--cafe-ink-muted)' }}
-            >
-              {activeStation.subtitle}
-            </p>
-          </div>
-
-          <div className="flex items-end gap-1 h-5 shrink-0" aria-hidden="true">
-            {[0, 1, 2, 3].map((bar) => (
-              <span
-                key={bar}
-                className={`w-1.5 border ${
-                  isPlaying && !isMutedStation ? 'animate-pixel-eq' : ''
-                }`}
-                style={{
-                  height: isPlaying && !isMutedStation ? '18px' : '6px',
-                  backgroundColor:
-                    bar % 2 === 0
-                      ? 'var(--cafe-matcha)'
-                      : 'var(--cafe-terracotta)',
-                  borderColor: 'var(--cafe-border)',
-                  animationDelay: `${bar * 0.16}s`,
-                }}
-              />
-            ))}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2.5 pb-3 border-b border-[var(--cafe-divider)]">
-          <button
-            type="button"
-            disabled={isMutedStation}
-            onClick={() => {
-              playSound('switch', { volume: 0.35 });
-              setIsPlaying((p) => !p);
-            }}
-            className="retro-btn px-3 py-1 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer disabled:opacity-50"
+        {/* Shown only when the bandit actually chose silence; otherwise it
+            is just a dead row competing with the player. */}
+        {isQuietSession && (
+          <div
+            className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-2"
             style={{
-              fontFamily: 'var(--font-pixel)',
-              backgroundColor: isPlaying
-                ? 'var(--cafe-terracotta)'
-                : 'var(--cafe-matcha)',
+              backgroundColor: 'var(--cafe-matcha-tint)',
+              borderColor: 'var(--cafe-border)',
             }}
           >
-            {isMutedStation ? 'Silent' : isPlaying ? 'Pause' : 'Play'}
-          </button>
-
-          <div className="flex-1 flex items-center gap-2 min-w-0">
-            <span
-              className="text-[9px] font-bold uppercase shrink-0"
-              style={{ fontFamily: 'var(--font-pixel)' }}
-            >
-              Vol
-            </span>
-            <input
-              type="range"
-              aria-label="Cafe Radio volume"
-              min={0}
-              max={100}
-              value={volume}
-              onChange={(e) => setVolume(Number(e.target.value))}
-              className="pixel-slider pixel-slider-matcha"
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          {RADIO_STATIONS.map((station) => {
-            const selected = station.id === activeStation.id;
-            return (
-              <button
-                key={station.id}
-                type="button"
-                onClick={() => {
-                  playSound('switch', { volume: 0.35 });
-                  onSelectStation(station.id);
-                  if (station.toneHz === 0) setIsPlaying(false);
-                }}
-                className="w-full text-left px-2.5 py-1.5 border-2 flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors"
-                style={{
-                  backgroundColor: selected
-                    ? 'var(--cafe-matcha-tint)'
-                    : 'var(--cafe-surface)',
-                  borderColor: selected ? 'var(--cafe-border)' : 'transparent',
-                }}
+            <div className="min-w-0">
+              <p
+                className="text-[9px] font-bold uppercase truncate"
+                style={pixelLabel}
               >
-                <span className="font-medium truncate">{station.name}</span>
-                <span
-                  className="text-xs leading-none shrink-0"
+                {QUIET_STATION.name}
+              </p>
+              <p
+                className="text-[11px] truncate"
+                style={{ color: 'var(--cafe-ink-muted)' }}
+              >
+                The AI suggests silence for this session.
+              </p>
+            </div>
+            <span
+              className="text-xs shrink-0"
+              style={{
+                fontFamily: 'var(--font-vt)',
+                color: 'var(--cafe-matcha)',
+              }}
+            >
+              ● ON
+            </span>
+          </div>
+        )}
+
+        {hasFreeRadio && (
+          <div className="flex gap-1">
+            {(
+              [
+                ['free', 'Free Radio'],
+                ['spotify', 'Spotify'],
+              ] as const
+            ).map(([id, label]) => {
+              const selected = source === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setSource(id)}
+                  aria-pressed={selected}
+                  className="flex-1 px-2 py-1 border-2 text-[9px] font-bold uppercase cursor-pointer"
                   style={{
-                    fontFamily: 'var(--font-vt)',
-                    color: selected
-                      ? 'var(--cafe-matcha)'
-                      : 'var(--cafe-ink-muted)',
+                    ...pixelLabel,
+                    backgroundColor: selected
+                      ? 'var(--cafe-matcha-tint)'
+                      : 'var(--cafe-surface)',
+                    borderColor: selected
+                      ? 'var(--cafe-border)'
+                      : 'transparent',
+                    color: 'var(--cafe-ink)',
                   }}
                 >
-                  {selected ? '● ON' : station.bpmLabel}
-                </span>
-              </button>
-            );
-          })}
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className={hasFreeRadio && source === 'free' ? '' : 'hidden'}>
+          <FreeRadioDeck
+            strategy={strategy}
+            shouldPause={standDown('free')}
+            onPlaybackStart={claimFree}
+          />
+        </div>
+
+        <div
+          className={
+            !hasFreeRadio || source === 'spotify' ? 'space-y-4' : 'hidden'
+          }
+        >
+          {tracks.length > 0 && (
+            <SpotifyDeck
+              tracks={tracks}
+              shouldPause={standDown('spotify')}
+              onPlaybackStart={claimSpotify}
+            />
+          )}
+
+        {/* Session queue, editable from the menu below. */}
+        <section aria-label="Session queue" className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-[10px] font-bold uppercase" style={pixelLabel}>
+              Your Order
+            </h4>
+            {tracks.length > 0 && (
+              <span
+                className="text-xs tabular-nums"
+                style={{
+                  fontFamily: 'var(--font-vt)',
+                  color: 'var(--cafe-ink-muted)',
+                }}
+              >
+                {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}
+              </span>
+            )}
+          </div>
+
+          {tracks.length === 0 ? (
+            <p className="text-[11px]" style={{ color: 'var(--cafe-ink-muted)' }}>
+              No tracks yet. Add some from the menu below, or hit Surprise.
+            </p>
+          ) : (
+            <ul className="space-y-1">
+              {tracks.map((uri, index) => (
+                <li
+                  key={uri}
+                  className="group flex items-center gap-1.5 min-w-0 px-1 py-0.5 hover:bg-[var(--cafe-surface-muted)]"
+                >
+                  <span
+                    className="text-xs tabular-nums shrink-0 w-4"
+                    style={{
+                      fontFamily: 'var(--font-vt)',
+                      color: 'var(--cafe-ink-muted)',
+                    }}
+                  >
+                    {index + 1}
+                  </span>
+                  <span className="text-xs truncate flex-1 min-w-0">
+                    {queueTitles[uri] ?? 'Loading...'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveTrack(uri)}
+                    aria-label={`Remove ${queueTitles[uri] ?? 'track'} from the queue`}
+                    title="Remove from your order"
+                    className="w-5 h-5 flex items-center justify-center text-xs shrink-0 cursor-pointer opacity-40 group-hover:opacity-100 hover:text-[var(--cafe-terracotta)]"
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <div className="pt-3 border-t border-[var(--cafe-divider)]">
+          <CafeMenu
+            key={strategy}
+            strategy={strategy}
+            queue={tracks}
+            onAdd={onAddTrack}
+            onPreviewStart={claimPreview}
+          />
+          </div>
         </div>
       </div>
     </RetroWindow>

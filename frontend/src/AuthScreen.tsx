@@ -1,8 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import {
-  THEMES,
-  getUiPaletteForTheme,
-} from './data/themes';
+import { THEMES, getUiPaletteForTheme } from './data/themes';
 import { CafeBackdrop } from './os';
 
 export type AuthMode = 'login' | 'register';
@@ -11,6 +8,7 @@ export interface AuthSession {
   name?: string;
   email: string;
   themeId: string;
+  cupsBrewed?: number;
 }
 
 export interface AuthSubmitPayload {
@@ -24,14 +22,22 @@ export interface AuthSubmitPayload {
 export interface AuthScreenProps {
   initialThemeId?: string;
   externalError?: string | null;
+  externalNotice?: string | null;
+  isSubmitting?: boolean;
+  supabaseConnected?: boolean;
+  onClearMessages?: () => void;
   onThemeChange?: (themeId: string) => void;
   onSuccess?: (session: AuthSession) => void;
-  onSubmitAuth?: (payload: AuthSubmitPayload) => void;
+  onSubmitAuth?: (payload: AuthSubmitPayload) => void | Promise<void>;
 }
 
 export function AuthScreen({
   initialThemeId = 'theme1',
   externalError = null,
+  externalNotice = null,
+  isSubmitting = false,
+  supabaseConnected = false,
+  onClearMessages,
   onThemeChange,
   onSuccess,
   onSubmitAuth,
@@ -53,25 +59,26 @@ export function AuthScreen({
 
   const displayedError = errorMessage || externalError;
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setErrorMessage(null);
+    onClearMessages?.();
 
     const normalizedEmail = email.trim().toLowerCase();
     const trimmedName = name.trim();
 
     if (mode === 'register' && trimmedName.length < 2) {
-      setErrorMessage('Nama minimal 2 karakter.');
+      setErrorMessage('Name must be at least 2 characters.');
       return;
     }
 
     if (!normalizedEmail) {
-      setErrorMessage('Email wajib diisi.');
+      setErrorMessage('Email is required.');
       return;
     }
 
     if (password.length < 8) {
-      setErrorMessage('Password minimal 8 karakter.');
+      setErrorMessage('Password must be at least 8 characters.');
       return;
     }
 
@@ -84,7 +91,7 @@ export function AuthScreen({
     };
 
     if (onSubmitAuth) {
-      onSubmitAuth(payload);
+      await onSubmitAuth(payload);
       setPassword('');
       return;
     }
@@ -119,7 +126,7 @@ export function AuthScreen({
           </span>
 
           <select
-            aria-label="Pilih tema"
+            aria-label="Select theme"
             value={themeId}
             onChange={(e) => {
               const nextThemeId = e.target.value;
@@ -145,12 +152,14 @@ export function AuthScreen({
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => {
                 setMode('login');
                 setErrorMessage(null);
+                onClearMessages?.();
                 setPassword('');
               }}
-              className="retro-btn py-2 font-pixel text-xs uppercase cursor-pointer"
+              className="retro-btn py-2 font-pixel text-xs uppercase cursor-pointer disabled:opacity-60"
               style={{
                 backgroundColor:
                   mode === 'login'
@@ -164,12 +173,14 @@ export function AuthScreen({
 
             <button
               type="button"
+              disabled={isSubmitting}
               onClick={() => {
                 setMode('register');
                 setErrorMessage(null);
+                onClearMessages?.();
                 setPassword('');
               }}
-              className="retro-btn py-2 font-pixel text-xs uppercase cursor-pointer"
+              className="retro-btn py-2 font-pixel text-xs uppercase cursor-pointer disabled:opacity-60"
               style={{
                 backgroundColor:
                   mode === 'register'
@@ -195,17 +206,31 @@ export function AuthScreen({
             </div>
           )}
 
+          {externalNotice && !displayedError && (
+            <div
+              role="status"
+              className="retro-card px-3 py-2 text-xs font-mono"
+              style={{
+                backgroundColor: 'var(--cafe-matcha-tint)',
+                color: 'var(--cafe-matcha)',
+              }}
+            >
+              {externalNotice}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="space-y-3" noValidate>
             {mode === 'register' && (
               <label className="block space-y-1">
-                <span className="text-xs font-pixel uppercase">Nama</span>
+                <span className="text-xs font-pixel uppercase">Name</span>
                 <input
                   type="text"
                   required
+                  disabled={isSubmitting}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Nama kamu"
-                  className="retro-card w-full px-3 py-2 text-sm outline-none"
+                  placeholder="Your name"
+                  className="retro-card w-full px-3 py-2 text-sm outline-none disabled:opacity-60"
                   style={{ color: 'var(--cafe-ink)' }}
                 />
               </label>
@@ -216,10 +241,11 @@ export function AuthScreen({
               <input
                 type="email"
                 required
+                disabled={isSubmitting}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@kopintar.app"
-                className="retro-card w-full px-3 py-2 text-sm outline-none"
+                placeholder="you@kopintar.app"
+                className="retro-card w-full px-3 py-2 text-sm outline-none disabled:opacity-60"
                 style={{ color: 'var(--cafe-ink)' }}
               />
             </label>
@@ -230,25 +256,42 @@ export function AuthScreen({
                 type="password"
                 required
                 minLength={8}
+                disabled={isSubmitting}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 8 karakter"
-                className="retro-card w-full px-3 py-2 text-sm outline-none"
+                placeholder="At least 8 characters"
+                className="retro-card w-full px-3 py-2 text-sm outline-none disabled:opacity-60"
                 style={{ color: 'var(--cafe-ink)' }}
               />
             </label>
 
             <button
               type="submit"
-              className="retro-btn w-full py-2.5 font-pixel text-xs uppercase cursor-pointer"
+              disabled={isSubmitting}
+              className="retro-btn w-full py-2.5 font-pixel text-xs uppercase cursor-pointer disabled:opacity-60"
               style={{
                 backgroundColor: 'var(--cafe-terracotta)',
                 color: '#FFFDF8',
               }}
             >
-              {mode === 'login' ? 'Masuk ke Kopintar' : 'Buat Akun'}
+              {isSubmitting
+                ? mode === 'login'
+                  ? 'Signing In...'
+                  : 'Creating Account...'
+                : mode === 'login'
+                ? 'Enter Kopintar'
+                : 'Create Account'}
             </button>
           </form>
+
+          <p
+            className="text-[11px] font-mono text-center pt-1"
+            style={{ color: 'var(--cafe-ink-muted)' }}
+          >
+            {supabaseConnected
+              ? 'Auth: Supabase Connected'
+              : 'Auth: Local Fallback (add Supabase keys in frontend/.env.local)'}
+          </p>
         </div>
       </section>
     </main>

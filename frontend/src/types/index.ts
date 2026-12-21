@@ -82,6 +82,16 @@ export interface SessionFeedbackResponse {
   all_ucb_scores?: Record<AudioStrategy, number>;
 }
 
+/** Identifies which audio player currently holds the floor in Cafe Radio. */
+export type PlayerId = 'free' | 'spotify' | 'preview';
+
+export interface MusicPoolResponse {
+  strategy: AudioStrategy;
+  total: number;
+  offset: number;
+  uris: string[];
+}
+
 export interface MicroStep {
   step_number: number;
   title: string;
