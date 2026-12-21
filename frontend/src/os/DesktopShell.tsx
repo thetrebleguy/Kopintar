@@ -20,7 +20,11 @@ import {
   QuickNotesWindow,
 } from '../screens/focus';
 import { DRINK_MENU } from '../data/drinks';
-import { CAFE_THEMES } from '../data/themes';
+import {
+  THEMES,
+  getThemeOption,
+  getUiPaletteForTheme,
+} from '../data/themes';
 import type {
   AILogEntry,
   AudioStrategy,
@@ -80,15 +84,37 @@ function formatCurrentTime(): string {
   });
 }
 
-export const DesktopShell: React.FC = () => {
+interface DesktopShellProps {
+  themeId: string;
+  displayName?: string;
+  cupsBrewed?: number;
+  supabaseConnected?: boolean;
+  onChangeTheme?: (themeId: string) => void;
+  onUpdateDisplayName?: (name: string) => void;
+  onIncrementCupsBrewed?: () => void;
+}
+
+export const DesktopShell: React.FC<DesktopShellProps> = ({
+  themeId,
+  displayName = 'Regular Guest',
+  cupsBrewed,
+  supabaseConnected = false,
+  onChangeTheme,
+  onUpdateDisplayName,
+  onIncrementCupsBrewed,
+}) => {
   const [mode, setMode] = useState<DesktopMode>('lobby');
-  const [preferences, setPreferences] = useState<DesktopPreferences>({
-    theme: 'morning-latte',
+  const [localThemeId, setLocalThemeId] = useState<string>(themeId);
+  const [preferences] = useState<DesktopPreferences>({
+    theme: getUiPaletteForTheme(themeId),
     showCafeScene: true,
     showAmbience: true,
     soundChime: true,
     durationOverrideMinutes: null,
   });
+
+  const activeThemeId = onChangeTheme ? themeId : localThemeId;
+  const uiPalette = getUiPaletteForTheme(activeThemeId);
 
   const [windows, setWindows] =
     useState<Record<WindowId, WindowStatus>>(LOBBY_WINDOWS);
@@ -127,8 +153,10 @@ export const DesktopShell: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [sessionTracks, setSessionTracks] = useState<string[]>([]);
   const [aiLogs, setAiLogs] = useState<AILogEntry[]>(() => loadStoredAiLogs());
-  const [sessionsCompleted, setSessionsCompleted] = useState(0);
+  const [localSessionsCompleted, setLocalSessionsCompleted] = useState(0);
   const { play: playSound } = useSoundEffect();
+  const sessionsCompleted =
+    typeof cupsBrewed === 'number' ? cupsBrewed : localSessionsCompleted;
 
   const selectedDrink = useMemo(
     () => DRINK_MENU.find((d) => d.id === setup.drinkId) ?? DRINK_MENU[0],
@@ -147,16 +175,22 @@ export const DesktopShell: React.FC = () => {
 
   const handleCycleTheme = useCallback(() => {
     playSound('switch', { volume: 0.4 });
-    setPreferences((prev) => {
-      const idx = CAFE_THEMES.findIndex((t) => t.id === prev.theme);
-      const next = CAFE_THEMES[(idx + 1) % CAFE_THEMES.length];
-      return { ...prev, theme: next.id };
-    });
-  }, [playSound]);
+    const idx = THEMES.findIndex((t) => t.id === activeThemeId);
+    const next = THEMES[(idx + 1) % THEMES.length];
+    if (onChangeTheme) {
+      onChangeTheme(next.id);
+    } else {
+      setLocalThemeId(next.id);
+    }
+  }, [activeThemeId, onChangeTheme, playSound]);
 
   const enterCheckoutMode = useCallback(() => {
     setTimerRunning(false);
-    setSessionsCompleted((c) => c + 1);
+    if (onIncrementCupsBrewed) {
+      onIncrementCupsBrewed();
+    } else {
+      setLocalSessionsCompleted((c) => c + 1);
+    }
     if (preferences.soundChime) {
       playSound('bell', { volume: 0.7 });
     }
@@ -172,7 +206,12 @@ export const DesktopShell: React.FC = () => {
       checkout: { isOpen: true, isMinimized: false },
     });
     bringToFront('checkout');
-  }, [preferences.soundChime, playSound, bringToFront]);
+  }, [
+    onIncrementCupsBrewed,
+    preferences.soundChime,
+    playSound,
+    bringToFront,
+  ]);
 
   useEffect(() => {
     if (mode !== 'focus' || !timerRunning) return;
@@ -368,9 +407,8 @@ export const DesktopShell: React.FC = () => {
     }
   };
 
-  const currentThemeName =
-    CAFE_THEMES.find((t) => t.id === preferences.theme)?.name ??
-    'Morning Latte';
+  const currentThemeOption = getThemeOption(activeThemeId);
+  const currentThemeName = currentThemeOption.label;
 
   // Exact 6 left desktop icons in Lobby: Check-In, Profile, Notes, Radio, Theme, AI Log
   const lobbyShortcuts: DesktopShortcutItem[] = [
@@ -494,7 +532,8 @@ export const DesktopShell: React.FC = () => {
 
   return (
     <div
-      data-theme={preferences.theme}
+      data-theme={uiPalette}
+      data-theme-id={activeThemeId}
       className="relative h-screen w-screen overflow-hidden"
       style={{
         backgroundColor: 'var(--cafe-bg)',
@@ -502,7 +541,7 @@ export const DesktopShell: React.FC = () => {
       }}
     >
       <CafeBackdrop
-        theme={preferences.theme}
+        themeId={activeThemeId}
         showCafeScene={preferences.showCafeScene}
         showAmbience={preferences.showAmbience}
       />
@@ -533,6 +572,9 @@ export const DesktopShell: React.FC = () => {
           onBrewPlan={handleBrewPlan}
           onEnterFocus={handleEnterFocus}
           favoriteDrink={selectedDrink}
+          displayName={displayName}
+          supabaseConnected={supabaseConnected}
+          onUpdateDisplayName={onUpdateDisplayName}
           sessionsCompleted={sessionsCompleted}
           aiLogs={aiLogs}
           onClearAiLogs={() => {
