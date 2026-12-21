@@ -62,6 +62,40 @@ const AUDIO_STRATEGY_LABELS: Record<AudioStrategy, string> = {
 };
 
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
+const MIN_SESSION_MINUTES = 5;
+const MAX_SESSION_MINUTES = 120;
+
+function clampSessionMinutes(value: number): number {
+  return Math.max(MIN_SESSION_MINUTES, Math.min(MAX_SESSION_MINUTES, Math.round(value)));
+}
+
+function rescaleStepMinutes(steps: StudyStep[], targetTotal: number): StudyStep[] {
+  if (steps.length === 0) return steps;
+  const safeTotal = Math.max(steps.length, Math.round(targetTotal));
+  const weights = steps.map((s) => Math.max(1, s.durationMinutes ?? 5));
+  const weightSum = weights.reduce((acc, w) => acc + w, 0);
+
+  const scaled = weights.map((w) =>
+    Math.max(1, Math.round((w * safeTotal) / Math.max(1, weightSum)))
+  );
+  let diff = safeTotal - scaled.reduce((acc, d) => acc + d, 0);
+  let idx = 0;
+  let guard = 0;
+  while (diff !== 0 && guard < 200) {
+    const pos = idx % scaled.length;
+    if (diff > 0) {
+      scaled[pos] += 1;
+      diff -= 1;
+    } else if (scaled[pos] > 1) {
+      scaled[pos] -= 1;
+      diff += 1;
+    }
+    idx += 1;
+    guard += 1;
+  }
+
+  return steps.map((step, i) => ({ ...step, durationMinutes: scaled[i] }));
+}
 
 function cleanFileNameToTitle(fileName: string): string {
   return fileName
@@ -169,6 +203,8 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
     null
   );
   const [plannedMinutes, setPlannedMinutes] = useState<number>(25);
+  const [durationDraft, setDurationDraft] = useState<string>('25');
+  const [showStepMinutes, setShowStepMinutes] = useState<boolean>(false);
   const [recipeSteps, setRecipeSteps] = useState<StudyStep[]>([]);
   const [draftQuiz, setDraftQuiz] = useState<QuizQuestion[]>([]);
   const [decomposeSource, setDecomposeSource] = useState<'groq' | 'fallback'>(
@@ -298,6 +334,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
 
       setDraftSession(session);
       setPlannedMinutes(recommendation.recommended_minutes);
+      setDurationDraft(String(recommendation.recommended_minutes));
       setRecipeSteps(mappedSteps);
       setDraftQuiz(decomposed.quiz ?? []);
       setDecomposeSource(decomposed.source ?? 'fallback');
@@ -308,14 +345,66 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
     }
   };
 
+  const applyPlannedMinutes = (nextMinutes: number) => {
+    const clamped = clampSessionMinutes(nextMinutes);
+    setPlannedMinutes(clamped);
+    setDurationDraft(String(clamped));
+    setRecipeSteps((prev) => rescaleStepMinutes(prev, clamped));
+  };
+
+  const commitDurationDraft = () => {
+    const parsed = Number(durationDraft);
+    if (!Number.isFinite(parsed) || durationDraft.trim() === '') {
+      setDurationDraft(String(plannedMinutes));
+      return;
+    }
+    applyPlannedMinutes(parsed);
+  };
+
+  const handleStepMinutesChange = (stepId: string, rawValue: string) => {
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    const clampedStep = Math.max(1, Math.min(90, Math.round(parsed)));
+    setRecipeSteps((prev) => {
+      const next = prev.map((s) =>
+        s.id === stepId ? { ...s, durationMinutes: clampedStep } : s
+      );
+      const sum = next.reduce((acc, s) => acc + Math.max(1, s.durationMinutes ?? 5), 0);
+      const totalClamped = clampSessionMinutes(sum);
+      setPlannedMinutes(totalClamped);
+      setDurationDraft(String(totalClamped));
+      return next;
+    });
+  };
+
+  const handleToggleStepMinutes = () => {
+    playSound('switch', { volume: 0.35 });
+    setShowStepMinutes((prev) => {
+      const next = !prev;
+      if (next) {
+        setRecipeSteps((steps) => rescaleStepMinutes(steps, plannedMinutes));
+      }
+      return next;
+    });
+  };
+
   const handleAddRecipeStep = () => {
     const trimmed = newStepText.trim();
     if (!trimmed) return;
     playSound('retro_button_normal', { volume: 0.35 });
-    setRecipeSteps((prev) => [
-      ...prev,
-      { id: `step-${Date.now()}`, label: trimmed, done: false },
-    ]);
+    setRecipeSteps((prev) => {
+      const next = [
+        ...prev,
+        { id: `step-${Date.now()}`, label: trimmed, done: false, durationMinutes: 5 },
+      ];
+      if (showStepMinutes) {
+        const sum = next.reduce((acc, s) => acc + Math.max(1, s.durationMinutes ?? 5), 0);
+        const totalClamped = clampSessionMinutes(sum);
+        setPlannedMinutes(totalClamped);
+        setDurationDraft(String(totalClamped));
+      }
+      return next;
+    });
     setNewStepText('');
   };
 
@@ -377,14 +466,21 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
 
           <button
             type="button"
-            onClick={() =>
+            onClick={() => {
+              const preparedSteps = recipeSteps
+                .filter((s) => s.label.trim().length > 0)
+                .map((s) =>
+                  showStepMinutes
+                    ? { ...s, durationMinutes: Math.max(1, s.durationMinutes ?? 5) }
+                    : { ...s, durationMinutes: undefined }
+                );
               onEnterFocus(
                 draftSession,
-                recipeSteps.filter((s) => s.label.trim().length > 0),
+                preparedSteps,
                 plannedMinutes,
                 draftQuiz
-              )
-            }
+              );
+            }}
             className="retro-btn px-4 py-2 text-[10px] font-bold uppercase text-[#FFFDF8] cursor-pointer"
             style={{
               fontFamily: 'var(--font-pixel)',
@@ -409,7 +505,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
       onMinimize={onMinimize}
       onClose={onClose}
       footer={stickyFooter}
-      className="w-[90vw] max-w-[410px]"
+      className="w-[92vw] max-w-[430px]"
     >
       {/* Connected 2-Stage Milestone Header */}
       <div
@@ -792,12 +888,45 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
 
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-baseline gap-1.5">
-                  <span
-                    className="text-3xl leading-none font-bold tabular-nums"
-                    style={{ fontFamily: 'var(--font-vt)' }}
-                  >
-                    {plannedMinutes}m
-                  </span>
+                  <div className="inline-flex items-baseline gap-0.5">
+                    <input
+                      type="number"
+                      min={MIN_SESSION_MINUTES}
+                      max={MAX_SESSION_MINUTES}
+                      aria-label="Focus block minutes"
+                      value={durationDraft}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setDurationDraft(raw);
+                        const num = Number(raw);
+                        if (Number.isFinite(num) && num >= MIN_SESSION_MINUTES && num <= MAX_SESSION_MINUTES) {
+                          const clamped = clampSessionMinutes(num);
+                          setPlannedMinutes(clamped);
+                          setRecipeSteps((prev) => rescaleStepMinutes(prev, clamped));
+                        }
+                      }}
+                      onBlur={commitDurationDraft}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitDurationDraft();
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="w-12 px-1 py-0.5 border-b-2 text-3xl leading-none font-bold tabular-nums text-center bg-transparent focus:outline-none"
+                      style={{
+                        fontFamily: 'var(--font-vt)',
+                        borderColor: 'var(--cafe-border)',
+                        color: 'var(--cafe-ink)',
+                      }}
+                    />
+                    <span
+                      className="text-2xl leading-none font-bold"
+                      style={{ fontFamily: 'var(--font-vt)' }}
+                    >
+                      m
+                    </span>
+                  </div>
                   <span
                     className="text-[11px]"
                     style={{ color: 'var(--cafe-ink-muted)' }}
@@ -812,7 +941,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                     type="button"
                     onClick={() => {
                       playSound('retro_button_normal', { volume: 0.35 });
-                      setPlannedMinutes((m) => Math.max(5, m - 5));
+                      applyPlannedMinutes(plannedMinutes - 5);
                     }}
                     className="retro-btn px-2 py-0.5 text-[10px] font-bold cursor-pointer"
                     style={{
@@ -826,7 +955,7 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                     type="button"
                     onClick={() => {
                       playSound('retro_button_normal', { volume: 0.35 });
-                      setPlannedMinutes((m) => Math.min(90, m + 5));
+                      applyPlannedMinutes(plannedMinutes + 5);
                     }}
                     className="retro-btn px-2 py-0.5 text-[10px] font-bold cursor-pointer"
                     style={{
@@ -842,28 +971,41 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
 
             {/* Connected Milestone Timeline */}
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span
                   className="text-[10px] font-bold uppercase"
                   style={{ fontFamily: 'var(--font-pixel)' }}
                 >
                   Study Milestones
                 </span>
-                <span
-                  className="text-[11px]"
-                  style={{ color: 'var(--cafe-ink-muted)' }}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showStepMinutes}
+                  onClick={handleToggleStepMinutes}
+                  className="px-2 py-0.5 border text-[9px] font-bold uppercase cursor-pointer transition-colors"
+                  style={{
+                    fontFamily: 'var(--font-pixel)',
+                    backgroundColor: showStepMinutes
+                      ? 'var(--cafe-matcha-tint)'
+                      : 'var(--cafe-surface)',
+                    borderColor: 'var(--cafe-border)',
+                    color: showStepMinutes
+                      ? 'var(--cafe-matcha)'
+                      : 'var(--cafe-ink-muted)',
+                  }}
                 >
-                  Edit or reorder steps
-                </span>
+                  Step times: {showStepMinutes ? 'On' : 'Off'}
+                </button>
               </div>
 
-              <ol className="relative space-y-0">
+              <ol className="relative space-y-0 max-h-[220px] overflow-y-auto pixel-scroll pr-1">
                 {recipeSteps.map((step, index) => {
                   const isLast = index === recipeSteps.length - 1;
                   return (
                     <li
                       key={step.id}
-                      className="relative flex items-start gap-2.5 pb-2.5 last:pb-0"
+                      className="relative flex items-start gap-2.5 pb-2 last:pb-0"
                     >
                       {/* Vertical Timeline Connector */}
                       {!isLast && (
@@ -893,11 +1035,11 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                         )}
                       </span>
 
-                      {/* Editable Step, Duration Badge & Reorder Controls */}
+                      {/* Editable Step, Optional Duration & Reorder Controls */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-1 pt-0.5">
-                          <input
-                            type="text"
+                        <div className="flex items-start gap-1 pt-0.5">
+                          <textarea
+                            rows={step.label.length > 36 ? 2 : 1}
                             value={step.label}
                             onChange={(e) => {
                               const val = e.target.value;
@@ -907,24 +1049,48 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                                 )
                               );
                             }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                e.currentTarget.blur();
+                              }
+                            }}
                             aria-label={`Edit milestone ${index + 1}`}
-                            className="flex-1 min-w-0 px-2 py-1 border border-transparent hover:border-[var(--cafe-divider)] focus:border-[var(--cafe-border)] focus:outline-none text-xs font-medium bg-transparent focus:bg-[var(--cafe-surface-muted)]"
+                            className="flex-1 min-w-0 px-1.5 py-0.5 border border-transparent hover:border-[var(--cafe-divider)] focus:border-[var(--cafe-border)] focus:outline-none text-xs font-medium leading-snug bg-transparent focus:bg-[var(--cafe-surface-muted)] resize-none"
                           />
 
-                          {typeof step.durationMinutes === 'number' && (
-                            <span
-                              className="px-1.5 py-0.5 border text-[10px] font-bold tabular-nums shrink-0"
+                          {showStepMinutes && (
+                            <label className="inline-flex items-center gap-0.5 px-1 py-0.5 border shrink-0 mt-0.5"
                               style={{
-                                fontFamily: 'var(--font-vt)',
                                 backgroundColor: 'var(--cafe-surface-muted)',
                                 borderColor: 'var(--cafe-border)',
                               }}
                             >
-                              {step.durationMinutes}m
-                            </span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={90}
+                                aria-label={`Minutes for milestone ${index + 1}`}
+                                value={step.durationMinutes ?? 5}
+                                onChange={(e) =>
+                                  handleStepMinutesChange(step.id, e.target.value)
+                                }
+                                className="w-7 text-center text-[11px] font-bold tabular-nums bg-transparent focus:outline-none"
+                                style={{ fontFamily: 'var(--font-vt)' }}
+                              />
+                              <span
+                                className="text-[10px] font-bold"
+                                style={{
+                                  fontFamily: 'var(--font-vt)',
+                                  color: 'var(--cafe-ink-muted)',
+                                }}
+                              >
+                                m
+                              </span>
+                            </label>
                           )}
 
-                          <div className="flex items-center shrink-0">
+                          <div className="flex items-center shrink-0 mt-0.5">
                             <button
                               type="button"
                               disabled={index === 0}
@@ -949,9 +1115,12 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
                               type="button"
                               onClick={() => {
                                 playSound('page', { volume: 0.35 });
-                                setRecipeSteps((prev) =>
-                                  prev.filter((s) => s.id !== step.id)
-                                );
+                                setRecipeSteps((prev) => {
+                                  const remaining = prev.filter((s) => s.id !== step.id);
+                                  return showStepMinutes
+                                    ? rescaleStepMinutes(remaining, plannedMinutes)
+                                    : remaining;
+                                });
                               }}
                               aria-label={`Delete step ${index + 1}`}
                               title="Remove step"
@@ -965,7 +1134,8 @@ export const CheckInWindow: React.FC<CheckInWindowProps> = ({
 
                         {step.summary && (
                           <p
-                            className="px-2 text-[11px] leading-snug"
+                            title={step.summary}
+                            className="px-1.5 text-[11px] leading-snug line-clamp-2"
                             style={{ color: 'var(--cafe-ink-muted)' }}
                           >
                             {step.summary}
