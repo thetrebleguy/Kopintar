@@ -149,7 +149,6 @@ export default function App() {
         externalError={authError}
         externalNotice={authNotice}
         isSubmitting={authSubmitting}
-        supabaseConnected={isSupabaseConfigured}
         onClearMessages={() => {
           setAuthError(null);
           setAuthNotice(null);

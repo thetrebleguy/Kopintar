@@ -92,6 +92,7 @@ interface DesktopShellProps {
   onChangeTheme?: (themeId: string) => void;
   onUpdateDisplayName?: (name: string) => void;
   onIncrementCupsBrewed?: () => void;
+  onLogout?: () => void;
 }
 
 export const DesktopShell: React.FC<DesktopShellProps> = ({
@@ -102,6 +103,7 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
   onChangeTheme,
   onUpdateDisplayName,
   onIncrementCupsBrewed,
+  onLogout,
 }) => {
   const [mode, setMode] = useState<DesktopMode>('lobby');
   const [localThemeId, setLocalThemeId] = useState<string>(themeId);
@@ -173,16 +175,23 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
     return BASE_Z_INDEX + (idx === -1 ? 0 : idx);
   };
 
+  const handleSelectTheme = useCallback(
+    (nextThemeId: string) => {
+      if (onChangeTheme) {
+        onChangeTheme(nextThemeId);
+      } else {
+        setLocalThemeId(nextThemeId);
+      }
+    },
+    [onChangeTheme]
+  );
+
   const handleCycleTheme = useCallback(() => {
     playSound('switch', { volume: 0.4 });
     const idx = THEMES.findIndex((t) => t.id === activeThemeId);
     const next = THEMES[(idx + 1) % THEMES.length];
-    if (onChangeTheme) {
-      onChangeTheme(next.id);
-    } else {
-      setLocalThemeId(next.id);
-    }
-  }, [activeThemeId, onChangeTheme, playSound]);
+    handleSelectTheme(next.id);
+  }, [activeThemeId, handleSelectTheme, playSound]);
 
   const enterCheckoutMode = useCallback(() => {
     setTimerRunning(false);
@@ -467,10 +476,16 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
     {
       id: 'shortcut-theme',
       label: 'Theme',
-      tooltip: `Theme: ${currentThemeName} (click to switch)`,
+      windowId: 'preferences',
+      status: windows.preferences,
+      tooltip: `Theme: ${currentThemeName}`,
       icon: <PixelPaletteIcon size={34} />,
       focusSafe: false,
-      onClick: handleCycleTheme,
+      isActive:
+        windows.preferences.isOpen &&
+        !windows.preferences.isMinimized &&
+        activeWindowId === 'preferences',
+      onClick: () => toggleOrFocusWindow('preferences'),
     },
     {
       id: 'shortcut-ailog',
@@ -520,7 +535,14 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
       onClick: () => toggleOrFocusWindow('checkout'),
     },
     lobbyShortcuts[2], // Notes
-    lobbyShortcuts[4], // Theme
+    {
+      id: 'shortcut-checkout-theme',
+      label: 'Theme',
+      tooltip: `Theme: ${currentThemeName} (click to switch)`,
+      icon: <PixelPaletteIcon size={34} />,
+      focusSafe: false,
+      onClick: handleCycleTheme,
+    },
   ];
 
   const visibleShortcuts =
@@ -575,7 +597,10 @@ export const DesktopShell: React.FC<DesktopShellProps> = ({
           displayName={displayName}
           supabaseConnected={supabaseConnected}
           onUpdateDisplayName={onUpdateDisplayName}
+          onLogout={onLogout}
           sessionsCompleted={sessionsCompleted}
+          selectedThemeId={activeThemeId}
+          onSelectTheme={handleSelectTheme}
           aiLogs={aiLogs}
           onClearAiLogs={() => {
             setAiLogs([]);

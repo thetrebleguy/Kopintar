@@ -2,6 +2,7 @@ import React from 'react';
 import { AILogWindow } from './AILogWindow';
 import { CheckInWindow } from './CheckInWindow';
 import { ProfileWindow } from './ProfileWindow';
+import { ThemeWindow } from './ThemeWindow';
 import type {
   AILogEntry,
   DrinkOption,
@@ -35,7 +36,10 @@ interface LobbyScreenProps {
   displayName?: string;
   supabaseConnected?: boolean;
   onUpdateDisplayName?: (name: string) => void;
+  onLogout?: () => void;
   sessionsCompleted: number;
+  selectedThemeId: string;
+  onSelectTheme: (themeId: string) => void;
   aiLogs: AILogEntry[];
   onClearAiLogs: () => void;
 }
@@ -57,7 +61,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   displayName,
   supabaseConnected,
   onUpdateDisplayName,
+  onLogout,
   sessionsCompleted,
+  selectedThemeId,
+  onSelectTheme,
   aiLogs,
   onClearAiLogs,
 }) => {
@@ -91,6 +98,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         displayName={displayName}
         supabaseConnected={supabaseConnected}
         onUpdateDisplayName={onUpdateDisplayName}
+        onLogout={onLogout}
         sessionsCompleted={sessionsCompleted}
       />
 
@@ -104,6 +112,18 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         onClose={() => onCloseWindow('ailog')}
         logs={aiLogs}
         onClearLogs={onClearAiLogs}
+      />
+
+      <ThemeWindow
+        isOpen={windows.preferences.isOpen}
+        isMinimized={windows.preferences.isMinimized}
+        isActive={activeWindowId === 'preferences'}
+        zIndex={getZIndex('preferences')}
+        selectedThemeId={selectedThemeId}
+        onSelectTheme={onSelectTheme}
+        onFocus={() => onFocusWindow('preferences')}
+        onMinimize={() => onMinimizeWindow('preferences')}
+        onClose={() => onCloseWindow('preferences')}
       />
     </>
   );

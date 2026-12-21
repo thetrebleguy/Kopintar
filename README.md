@@ -1,6 +1,6 @@
 # Kopintar — Study Cafe OS
 
-Kopintar is an adaptive study companion styled as a minimalist pixelated coffee shop Desktop OS. It pairs a **React + TypeScript + Tailwind CSS** retro window shell with a **FastAPI** hybrid AI backend that tailors focus block durations, soundscapes, actionable study milestones, and active-recall quizzes.
+Kopintar is an adaptive study companion styled as a minimalist pixelated coffee shop Desktop OS. It pairs a **React + TypeScript + Tailwind CSS** retro window shell (with **Supabase Auth**, **15 pixel cafe scenes**, and profile/streak sync) with a **FastAPI** hybrid AI backend that tailors focus block durations, soundscapes, actionable study milestones, and active-recall quizzes.
 
 ---
 
@@ -42,20 +42,23 @@ Kopintar/
 │   └── .env.example                 # Environment variable template (GROQ_API_KEY)
 ├── frontend/
 │   ├── public/assets/
-│   │   ├── images/                  # wallpaper and asssets
+│   │   ├── images/                  # 15 pixel cafe GIF wallpapers (theme1–theme15) & SVG icons
 │   │   └── audio/                   # Optional drop-in .mp3 SFX (click, bell, cafe, rain)
 │   ├── src/
-│   │   ├── data/                    # Drink menu (caffeine_mg) & cafe themes/radio stations
-│   │   ├── hooks/                   # useSoundEffect helper for /assets/audio/*.mp3
-│   │   ├── os/                      # DesktopShell, RetroWindow, DesktopShortcuts, PixelIcons, StatusPill, CafeBackdrop
+│   │   ├── AuthScreen.tsx           # Login / Register screen with visual 2-column Theme picker
+│   │   ├── data/                    # Drink menu (caffeine_mg), 15 theme scenes & QUIET_STATION
+│   │   ├── hooks/                   # useSoundEffect, useAudioPlaylist, useSpotifyPlayer
+│   │   ├── os/                      # DesktopShell, RetroWindow, DesktopShortcuts, PixelIcons, StatusPill, CafeBackdrop, ThemePickerModal
 │   │   ├── screens/
-│   │   │   ├── lobby/               # CheckInWindow (2-step + milestone timeline), ProfileWindow, AILogWindow
-│   │   │   ├── focus/               # TimerStepsWindow, CafeRadioWindow, QuickNotesWindow, QuizCheckoutWindow
+│   │   │   ├── lobby/               # CheckInWindow, ProfileWindow (seat name, cups brewed, logout), ThemeWindow, AILogWindow
+│   │   │   ├── focus/               # TimerStepsWindow, CafeRadioWindow, FreeRadioDeck, SpotifyDeck, CafeMenu, QuickNotesWindow, QuizCheckoutWindow
 │   │   │   └── register/            # RegisterScreen placeholder
-│   │   ├── services/api.ts          # FastAPI client & offline preview fallbacks
+│   │   ├── services/                # api.ts, authService.ts, supabase.ts, jamendo.ts, spotify.ts, spotifyAuth.ts
 │   │   ├── types/index.ts           # Shared TypeScript interfaces
-│   │   ├── index.css                # Switchable themes (Morning Latte, Rainy Matcha, Midnight Espresso)
-│   │   └── pages/Home.tsx
+│   │   ├── index.css                # Light & dark cafe UI palettes (Morning Latte, Rainy Matcha, Midnight Espresso)
+│   │   ├── App.tsx                  # Auth session guard & synced theme/profile state
+│   │   └── pages/Home.tsx           # Dashboard entry wrapping DesktopShell
+│   ├── .env.local.example           # Template for Spotify, Jamendo, and Supabase frontend env vars
 │   ├── package.json
 │   └── vite.config.ts               # Vite dev server (port 5173)
 ├── design.md                        # Kopintar design specification
@@ -168,6 +171,75 @@ alongside the track's Creative Commons licence, as those licences require.
 > Without this key the Free Radio tab stays hidden and only the Spotify tab is
 > offered. `VITE_SPOTIFY_CLIENT_ID` is a separate and entirely optional key
 > that unlocks full-track playback for Spotify Premium accounts.
+
+### 5. Authentication, Themes & Profile Sync (Supabase)
+
+Kopintar uses **Supabase Auth** (Email + Password) to authenticate users and persist their **Cafe Seat Name** (`display_name`), **chosen theme** (`theme_id` across 15 pixel scenes), and **Cups Brewed** counter (`cups_brewed`) across refreshes and devices.
+
+> Without Supabase keys configured, Kopintar automatically falls back to browser-local `localStorage` auth so you can still run the full app locally.
+
+1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard) and copy your **Project URL** and **Publishable / Anon public key** from **Project Settings → API** (never use the `service_role` secret key in the frontend).
+2. Add them to `frontend/.env.local` (git-ignored; see `frontend/.env.local.example`) and restart `npm run dev`:
+
+   ```env
+   VITE_SUPABASE_URL=https://your-project-id.supabase.co
+   VITE_SUPABASE_ANON_KEY=your_publishable_or_anon_key_here
+   ```
+
+3. In **Authentication → URL Configuration**, set **Site URL** to `http://localhost:5173` and add `http://localhost:5173/**` (and `http://127.0.0.1:5173/**`) to **Redirect URLs**.
+   - *(Optional for local dev)* Toggle **Authentication → Providers → Email → Confirm email** off if you want new signups to enter the Lobby immediately without confirming via email.
+4. Run the following SQL in **Supabase → SQL Editor** to create the `profiles` table, Row Level Security policies, and automatic signup trigger:
+
+   ```sql
+   create table if not exists public.profiles (
+     id uuid primary key references auth.users (id) on delete cascade,
+     display_name text,
+     theme_id text not null default 'theme1',
+     cups_brewed integer not null default 0,
+     updated_at timestamptz not null default now()
+   );
+
+   alter table public.profiles enable row level security;
+
+   create policy "Users can view own profile"
+     on public.profiles for select
+     using (auth.uid() = id);
+
+   create policy "Users can insert own profile"
+     on public.profiles for insert
+     with check (auth.uid() = id);
+
+   create policy "Users can update own profile"
+     on public.profiles for update
+     using (auth.uid() = id);
+
+   create or replace function public.handle_new_user()
+   returns trigger
+   language plpgsql
+   security definer set search_path = ''
+   as $$
+   begin
+     insert into public.profiles (id, display_name, theme_id, cups_brewed)
+     values (
+       new.id,
+       coalesce(new.raw_user_meta_data ->> 'name', split_part(new.email, '@', 1)),
+       coalesce(new.raw_user_meta_data ->> 'theme_id', 'theme1'),
+       0
+     )
+     on conflict (id) do nothing;
+     return new;
+   end;
+   $$;
+
+   drop trigger if exists on_auth_user_created on auth.users;
+   create trigger on_auth_user_created
+     after insert on auth.users
+     for each row execute procedure public.handle_new_user();
+   ```
+
+**Theme Selection & Account Controls**
+- **Login / Register:** Click the **Theme** button in the header to open a visual 2-column preview modal of all 15 themes (`theme1`–`theme15`) with live background switching.
+- **Lobby:** Click the **Theme** desktop icon to open the scrollable `ThemeWindow`, or open **Profile** to edit your Cafe Seat Name, view your synced **Cups Brewed**, or **Log Out**.
 
 ---
 

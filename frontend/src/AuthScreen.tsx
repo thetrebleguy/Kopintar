@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { THEMES, getUiPaletteForTheme } from './data/themes';
-import { CafeBackdrop } from './os';
+import { getThemeOption, getUiPaletteForTheme } from './data/themes';
+import { CafeBackdrop, ThemePickerModal } from './os';
 
 export type AuthMode = 'login' | 'register';
 
@@ -24,7 +24,6 @@ export interface AuthScreenProps {
   externalError?: string | null;
   externalNotice?: string | null;
   isSubmitting?: boolean;
-  supabaseConnected?: boolean;
   onClearMessages?: () => void;
   onThemeChange?: (themeId: string) => void;
   onSuccess?: (session: AuthSession) => void;
@@ -36,13 +35,13 @@ export function AuthScreen({
   externalError = null,
   externalNotice = null,
   isSubmitting = false,
-  supabaseConnected = false,
   onClearMessages,
   onThemeChange,
   onSuccess,
   onSubmitAuth,
 }: AuthScreenProps) {
   const [localThemeId, setLocalThemeId] = useState<string>(initialThemeId);
+  const [themePickerOpen, setThemePickerOpen] = useState<boolean>(false);
   const [mode, setMode] = useState<AuthMode>('login');
   const [name, setName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
@@ -50,6 +49,7 @@ export function AuthScreen({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const themeId = onThemeChange ? initialThemeId : localThemeId;
+  const activeTheme = getThemeOption(themeId);
   const uiPalette = getUiPaletteForTheme(themeId);
 
   useEffect(() => {
@@ -58,6 +58,11 @@ export function AuthScreen({
   }, [themeId, uiPalette]);
 
   const displayedError = errorMessage || externalError;
+
+  const handleSelectTheme = (nextThemeId: string) => {
+    setLocalThemeId(nextThemeId);
+    onThemeChange?.(nextThemeId);
+  };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -107,44 +112,45 @@ export function AuthScreen({
   return (
     <main
       data-theme={uiPalette}
-      className="cafe-pixel-wallpaper relative min-h-screen flex items-center justify-center p-4 overflow-hidden"
+      className="cafe-pixel-wallpaper font-sans relative min-h-screen flex items-center justify-center p-4 overflow-hidden"
     >
       <CafeBackdrop themeId={themeId} showCafeScene showAmbience />
 
       <section className="retro-window-frame relative z-10 w-full max-w-md overflow-hidden">
-        {/* Titlebar Cafe OS */}
+        {/* Titlebar */}
         <header
-          className="flex items-center justify-between gap-2 px-3 py-2 border-b-2"
+          className="flex items-center justify-between gap-3 px-4 py-2.5 border-b-2"
           style={{
             backgroundColor: 'var(--cafe-titlebar-active)',
             color: 'var(--cafe-titlebar-active-text)',
             borderColor: 'var(--cafe-border)',
           }}
         >
-          <span className="font-pixel text-xs tracking-wider uppercase truncate">
-            Kopintar OS — {mode === 'login' ? 'Login' : 'Register'}
+          <span className="font-sans text-base font-bold tracking-tight truncate">
+            Kopintar
           </span>
 
-          <select
-            aria-label="Select theme"
-            value={themeId}
-            onChange={(e) => {
-              const nextThemeId = e.target.value;
-              setLocalThemeId(nextThemeId);
-              onThemeChange?.(nextThemeId);
-            }}
-            className="retro-btn px-2 py-0.5 text-xs font-mono shrink-0"
+          <button
+            type="button"
+            onClick={() => setThemePickerOpen(true)}
+            aria-label={`Choose theme, current theme ${activeTheme.label}`}
+            className="retro-btn pl-1.5 pr-2.5 py-1 text-xs font-sans font-semibold shrink-0 inline-flex items-center gap-2 cursor-pointer"
             style={{
               backgroundColor: 'var(--cafe-surface)',
               color: 'var(--cafe-ink)',
             }}
           >
-            {THEMES.map((theme) => (
-              <option key={theme.id} value={theme.id}>
-                {theme.label}
-              </option>
-            ))}
-          </select>
+            <img
+              src={activeTheme.gif}
+              alt=""
+              className="w-6 h-4 object-cover border shrink-0"
+              style={{
+                borderColor: 'var(--cafe-border)',
+                imageRendering: 'pixelated',
+              }}
+            />
+            <span>Theme</span>
+          </button>
         </header>
 
         <div className="p-5 space-y-4">
@@ -159,7 +165,7 @@ export function AuthScreen({
                 onClearMessages?.();
                 setPassword('');
               }}
-              className="retro-btn py-2 font-pixel text-xs uppercase cursor-pointer disabled:opacity-60"
+              className="retro-btn py-2 font-sans text-xs font-bold tracking-wide uppercase cursor-pointer disabled:opacity-60"
               style={{
                 backgroundColor:
                   mode === 'login'
@@ -180,7 +186,7 @@ export function AuthScreen({
                 onClearMessages?.();
                 setPassword('');
               }}
-              className="retro-btn py-2 font-pixel text-xs uppercase cursor-pointer disabled:opacity-60"
+              className="retro-btn py-2 font-sans text-xs font-bold tracking-wide uppercase cursor-pointer disabled:opacity-60"
               style={{
                 backgroundColor:
                   mode === 'register'
@@ -196,7 +202,7 @@ export function AuthScreen({
           {displayedError && (
             <div
               role="alert"
-              className="retro-card px-3 py-2 text-xs font-mono"
+              className="retro-card px-3 py-2 text-xs font-sans font-medium"
               style={{
                 backgroundColor: 'var(--cafe-rose-tint)',
                 color: 'var(--cafe-rose)',
@@ -209,7 +215,7 @@ export function AuthScreen({
           {externalNotice && !displayedError && (
             <div
               role="status"
-              className="retro-card px-3 py-2 text-xs font-mono"
+              className="retro-card px-3 py-2 text-xs font-sans font-medium"
               style={{
                 backgroundColor: 'var(--cafe-matcha-tint)',
                 color: 'var(--cafe-matcha)',
@@ -219,10 +225,10 @@ export function AuthScreen({
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-3" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
             {mode === 'register' && (
               <label className="block space-y-1">
-                <span className="text-xs font-pixel uppercase">Name</span>
+                <span className="text-xs font-sans font-semibold">Name</span>
                 <input
                   type="text"
                   required
@@ -230,14 +236,14 @@ export function AuthScreen({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Your name"
-                  className="retro-card w-full px-3 py-2 text-sm outline-none disabled:opacity-60"
+                  className="retro-card w-full px-3 py-2 text-sm font-sans outline-none disabled:opacity-60"
                   style={{ color: 'var(--cafe-ink)' }}
                 />
               </label>
             )}
 
             <label className="block space-y-1">
-              <span className="text-xs font-pixel uppercase">Email</span>
+              <span className="text-xs font-sans font-semibold">Email</span>
               <input
                 type="email"
                 required
@@ -245,13 +251,13 @@ export function AuthScreen({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@kopintar.app"
-                className="retro-card w-full px-3 py-2 text-sm outline-none disabled:opacity-60"
+                className="retro-card w-full px-3 py-2 text-sm font-sans outline-none disabled:opacity-60"
                 style={{ color: 'var(--cafe-ink)' }}
               />
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-pixel uppercase">Password</span>
+              <span className="text-xs font-sans font-semibold">Password</span>
               <input
                 type="password"
                 required
@@ -260,7 +266,7 @@ export function AuthScreen({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
-                className="retro-card w-full px-3 py-2 text-sm outline-none disabled:opacity-60"
+                className="retro-card w-full px-3 py-2 text-sm font-sans outline-none disabled:opacity-60"
                 style={{ color: 'var(--cafe-ink)' }}
               />
             </label>
@@ -268,7 +274,7 @@ export function AuthScreen({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="retro-btn w-full py-2.5 font-pixel text-xs uppercase cursor-pointer disabled:opacity-60"
+              className="retro-btn w-full py-2.5 font-sans text-sm font-bold cursor-pointer disabled:opacity-60"
               style={{
                 backgroundColor: 'var(--cafe-terracotta)',
                 color: '#FFFDF8',
@@ -279,21 +285,19 @@ export function AuthScreen({
                   ? 'Signing In...'
                   : 'Creating Account...'
                 : mode === 'login'
-                ? 'Enter Kopintar'
+                ? 'Sign In'
                 : 'Create Account'}
             </button>
           </form>
-
-          <p
-            className="text-[11px] font-mono text-center pt-1"
-            style={{ color: 'var(--cafe-ink-muted)' }}
-          >
-            {supabaseConnected
-              ? 'Auth: Supabase Connected'
-              : 'Auth: Local Fallback (add Supabase keys in frontend/.env.local)'}
-          </p>
         </div>
       </section>
+
+      <ThemePickerModal
+        isOpen={themePickerOpen}
+        selectedThemeId={themeId}
+        onSelectTheme={handleSelectTheme}
+        onClose={() => setThemePickerOpen(false)}
+      />
     </main>
   );
 }

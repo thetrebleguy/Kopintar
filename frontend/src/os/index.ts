@@ -4,3 +4,4 @@ export * from './DesktopShell';
 export * from './PixelIcons';
 export * from './RetroWindow';
 export * from './StatusPill';
+export * from './ThemePickerModal';

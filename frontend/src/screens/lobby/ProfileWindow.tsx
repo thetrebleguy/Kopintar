@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSoundEffect } from '../../hooks';
 import {
   PixelCoffeeIcon,
   PixelMatchaIcon,
@@ -19,6 +20,7 @@ interface ProfileWindowProps {
   displayName?: string;
   supabaseConnected?: boolean;
   onUpdateDisplayName?: (name: string) => void;
+  onLogout?: () => void;
   sessionsCompleted: number;
 }
 
@@ -34,9 +36,11 @@ export const ProfileWindow: React.FC<ProfileWindowProps> = ({
   displayName = 'Regular Guest',
   supabaseConnected = false,
   onUpdateDisplayName,
+  onLogout,
   sessionsCompleted,
 }) => {
   const [draftName, setDraftName] = useState<string | null>(null);
+  const { play: playSound } = useSoundEffect();
   const guestName = draftName ?? displayName;
 
   const commitName = () => {
@@ -150,6 +154,25 @@ export const ProfileWindow: React.FC<ProfileWindowProps> = ({
             ? 'Your seat name, theme, and cups brewed sync automatically with your Supabase account.'
             : 'Saved locally in this browser. Connect Supabase to sync across devices.'}
         </p>
+
+        {onLogout && (
+          <div className="pt-2 border-t border-[var(--cafe-divider)]">
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click', { volume: 0.35 });
+                onLogout();
+              }}
+              className="retro-btn w-full py-2 font-sans text-xs font-bold tracking-wide uppercase cursor-pointer"
+              style={{
+                backgroundColor: 'var(--cafe-terracotta)',
+                color: '#FFFDF8',
+              }}
+            >
+              Log Out
+            </button>
+          </div>
+        )}
       </div>
     </RetroWindow>
   );
