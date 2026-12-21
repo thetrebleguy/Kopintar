@@ -29,10 +29,33 @@ except ImportError:
     from backend.rag_engine import decompose_study_session
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MODEL_PATH = os.path.join(BASE_DIR, "linucb_model.pkl")
+MODEL_PATH = os.getenv("LINUCB_MODEL_PATH", "").strip() or os.path.join(
+    BASE_DIR, "linucb_model.pkl"
+)
 MUSIC_POOL_PATH = os.path.join(BASE_DIR, "clean_music_pool.csv")
 
 _model_lock = threading.Lock()
+
+
+def _build_cors_origins() -> list[str]:
+    """Combine local Vite dev origins with comma-separated production origins."""
+    base = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+    raw_extras = ",".join(
+        part
+        for part in (
+            os.getenv("FRONTEND_URL", ""),
+            os.getenv("CORS_ORIGINS", ""),
+        )
+        if part
+    )
+    for item in raw_extras.split(","):
+        cleaned = item.strip().rstrip("/")
+        if cleaned and cleaned not in base:
+            base.append(cleaned)
+    return base
 
 
 def _load_music_pool(csv_path: str) -> dict[str, list[str]]:
@@ -99,14 +122,13 @@ app = FastAPI(
 )
 
 # Configure CORS
-origins = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-]
+origins = _build_cors_origins()
+origin_regex = os.getenv("CORS_ORIGIN_REGEX", "").strip() or None
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -350,4 +372,9 @@ def get_music_pool(
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=int(os.getenv("PORT", "8000")),
+        reload=False,
+    )

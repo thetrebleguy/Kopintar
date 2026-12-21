@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+.env.*
+!.env.example
+chroma_db/
+# Offline dataset & training scripts not needed by the production API
+278k_labelled_uri.csv
+background_noise_focus_dataset.csv
+clean_spotify.py
+plot_eval.py
+train_linucb.py
