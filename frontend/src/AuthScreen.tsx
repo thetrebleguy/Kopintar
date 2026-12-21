@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { getThemeOption, getUiPaletteForTheme } from './data/themes';
-import { CafeBackdrop, ThemePickerModal } from './os';
+import { useSoundEffect } from './hooks';
+import { CafeBackdrop } from './os';
+import { ThemeWindow } from './screens/lobby';
 
 export type AuthMode = 'login' | 'register';
 
@@ -47,6 +49,7 @@ export function AuthScreen({
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { play: playSound } = useSoundEffect();
 
   const themeId = onThemeChange ? initialThemeId : localThemeId;
   const activeTheme = getThemeOption(themeId);
@@ -73,19 +76,24 @@ export function AuthScreen({
     const trimmedName = name.trim();
 
     if (mode === 'register' && trimmedName.length < 2) {
+      playSound('retro_button_normal', { volume: 0.35 });
       setErrorMessage('Name must be at least 2 characters.');
       return;
     }
 
     if (!normalizedEmail) {
+      playSound('retro_button_normal', { volume: 0.35 });
       setErrorMessage('Email is required.');
       return;
     }
 
     if (password.length < 8) {
+      playSound('retro_button_normal', { volume: 0.35 });
       setErrorMessage('Password must be at least 8 characters.');
       return;
     }
+
+    playSound('confirm', { volume: 0.45 });
 
     const payload: AuthSubmitPayload = {
       mode,
@@ -126,24 +134,32 @@ export function AuthScreen({
             borderColor: 'var(--cafe-border)',
           }}
         >
-          <span className="font-sans text-base font-bold tracking-tight truncate">
+          <span
+            className="text-xs font-bold uppercase tracking-wider truncate"
+            style={{ fontFamily: 'var(--font-pixel)' }}
+          >
             Kopintar
           </span>
 
           <button
             type="button"
-            onClick={() => setThemePickerOpen(true)}
+            onClick={() => {
+              playSound('click', { volume: 0.35 });
+              setThemePickerOpen(true);
+            }}
+            title={`Theme: ${activeTheme.label} (click to view all theme GIFs)`}
             aria-label={`Choose theme, current theme ${activeTheme.label}`}
-            className="retro-btn pl-1.5 pr-2.5 py-1 text-xs font-sans font-semibold shrink-0 inline-flex items-center gap-2 cursor-pointer"
+            className="retro-btn pl-1.5 pr-2.5 py-1 text-[10px] font-bold uppercase shrink-0 inline-flex items-center gap-2 cursor-pointer"
             style={{
+              fontFamily: 'var(--font-pixel)',
               backgroundColor: 'var(--cafe-surface)',
               color: 'var(--cafe-ink)',
             }}
           >
             <img
               src={activeTheme.gif}
-              alt=""
-              className="w-6 h-4 object-cover border shrink-0"
+              alt={activeTheme.label}
+              className="w-8 h-5 object-cover border shrink-0"
               style={{
                 borderColor: 'var(--cafe-border)',
                 imageRendering: 'pixelated',
@@ -160,13 +176,15 @@ export function AuthScreen({
               type="button"
               disabled={isSubmitting}
               onClick={() => {
+                playSound('page', { volume: 0.35 });
                 setMode('login');
                 setErrorMessage(null);
                 onClearMessages?.();
                 setPassword('');
               }}
-              className="retro-btn py-2 font-sans text-xs font-bold tracking-wide uppercase cursor-pointer disabled:opacity-60"
+              className="retro-btn py-2 text-[10px] font-bold tracking-wide uppercase cursor-pointer disabled:opacity-60"
               style={{
+                fontFamily: 'var(--font-pixel)',
                 backgroundColor:
                   mode === 'login'
                     ? 'var(--cafe-matcha)'
@@ -181,13 +199,15 @@ export function AuthScreen({
               type="button"
               disabled={isSubmitting}
               onClick={() => {
+                playSound('page', { volume: 0.35 });
                 setMode('register');
                 setErrorMessage(null);
                 onClearMessages?.();
                 setPassword('');
               }}
-              className="retro-btn py-2 font-sans text-xs font-bold tracking-wide uppercase cursor-pointer disabled:opacity-60"
+              className="retro-btn py-2 text-[10px] font-bold tracking-wide uppercase cursor-pointer disabled:opacity-60"
               style={{
+                fontFamily: 'var(--font-pixel)',
                 backgroundColor:
                   mode === 'register'
                     ? 'var(--cafe-matcha)'
@@ -228,7 +248,12 @@ export function AuthScreen({
           <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
             {mode === 'register' && (
               <label className="block space-y-1">
-                <span className="text-xs font-sans font-semibold">Name</span>
+                <span
+                  className="block text-[10px] font-bold uppercase"
+                  style={{ fontFamily: 'var(--font-pixel)' }}
+                >
+                  Name
+                </span>
                 <input
                   type="text"
                   required
@@ -243,7 +268,12 @@ export function AuthScreen({
             )}
 
             <label className="block space-y-1">
-              <span className="text-xs font-sans font-semibold">Email</span>
+              <span
+                className="block text-[10px] font-bold uppercase"
+                style={{ fontFamily: 'var(--font-pixel)' }}
+              >
+                Email
+              </span>
               <input
                 type="email"
                 required
@@ -257,7 +287,12 @@ export function AuthScreen({
             </label>
 
             <label className="block space-y-1">
-              <span className="text-xs font-sans font-semibold">Password</span>
+              <span
+                className="block text-[10px] font-bold uppercase"
+                style={{ fontFamily: 'var(--font-pixel)' }}
+              >
+                Password
+              </span>
               <input
                 type="password"
                 required
@@ -274,8 +309,9 @@ export function AuthScreen({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="retro-btn w-full py-2.5 font-sans text-sm font-bold cursor-pointer disabled:opacity-60"
+              className="retro-btn w-full py-2.5 text-[11px] font-bold uppercase tracking-wide cursor-pointer disabled:opacity-60"
               style={{
+                fontFamily: 'var(--font-pixel)',
                 backgroundColor: 'var(--cafe-terracotta)',
                 color: '#FFFDF8',
               }}
@@ -292,10 +328,17 @@ export function AuthScreen({
         </div>
       </section>
 
-      <ThemePickerModal
+      <ThemeWindow
         isOpen={themePickerOpen}
+        isMinimized={false}
+        isActive
+        zIndex={30}
+        canMinimize={false}
+        initialOffset={{ x: 24, y: 12 }}
         selectedThemeId={themeId}
         onSelectTheme={handleSelectTheme}
+        onFocus={() => {}}
+        onMinimize={() => {}}
         onClose={() => setThemePickerOpen(false)}
       />
     </main>

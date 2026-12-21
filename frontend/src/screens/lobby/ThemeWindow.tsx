@@ -13,6 +13,8 @@ interface ThemeWindowProps {
   onFocus: () => void;
   onMinimize: () => void;
   onClose: () => void;
+  canMinimize?: boolean;
+  initialOffset?: { x: number; y: number };
 }
 
 export const ThemeWindow: React.FC<ThemeWindowProps> = ({
@@ -25,6 +27,8 @@ export const ThemeWindow: React.FC<ThemeWindowProps> = ({
   onFocus,
   onMinimize,
   onClose,
+  canMinimize = true,
+  initialOffset = { x: 40, y: -10 },
 }) => {
   const { play: playSound } = useSoundEffect();
   const activeTheme = getThemeOption(selectedThemeId);
@@ -38,7 +42,8 @@ export const ThemeWindow: React.FC<ThemeWindowProps> = ({
       isMinimized={isMinimized}
       isActive={isActive}
       zIndex={zIndex}
-      initialOffset={{ x: 40, y: -10 }}
+      initialOffset={initialOffset}
+      canMinimize={canMinimize}
       onFocus={onFocus}
       onMinimize={onMinimize}
       onClose={onClose}
@@ -65,8 +70,9 @@ export const ThemeWindow: React.FC<ThemeWindowProps> = ({
               playSound('click', { volume: 0.35 });
               onClose();
             }}
-            className="retro-btn px-3.5 py-1 text-xs font-semibold cursor-pointer shrink-0"
+            className="retro-btn px-3.5 py-1 text-[10px] font-bold uppercase cursor-pointer shrink-0"
             style={{
+              fontFamily: 'var(--font-pixel)',
               backgroundColor: 'var(--cafe-matcha)',
               color: '#FFFDF8',
             }}
@@ -76,8 +82,8 @@ export const ThemeWindow: React.FC<ThemeWindowProps> = ({
         </div>
       }
     >
-      <div className="grid grid-cols-2 gap-2.5 font-sans">
-        {THEMES.map((theme) => {
+      <div className="grid grid-cols-2 gap-2.5 auto-rows-max font-sans">
+        {THEMES.map((theme, idx) => {
           const isSelected = theme.id === selectedThemeId;
           return (
             <button
@@ -102,20 +108,21 @@ export const ThemeWindow: React.FC<ThemeWindowProps> = ({
               }}
             >
               <div
-                className="relative w-full aspect-video overflow-hidden border-b-2"
+                className="relative w-full h-24 shrink-0 overflow-hidden border-b-2"
                 style={{ borderColor: 'var(--cafe-border)' }}
               >
                 <img
                   src={theme.gif}
                   alt={theme.label}
-                  loading="lazy"
-                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  loading={idx < 6 ? 'eager' : 'lazy'}
+                  className="block w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                   style={{ imageRendering: 'pixelated' }}
                 />
                 {isSelected && (
                   <span
-                    className="absolute top-1 right-1 px-1.5 py-0.5 text-[9px] font-bold tracking-wide border"
+                    className="absolute top-1 right-1 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide border"
                     style={{
+                      fontFamily: 'var(--font-pixel)',
                       backgroundColor: 'var(--cafe-matcha)',
                       color: '#FFFDF8',
                       borderColor: 'var(--cafe-border)',

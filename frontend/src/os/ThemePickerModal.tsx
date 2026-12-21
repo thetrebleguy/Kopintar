@@ -1,5 +1,6 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import { THEMES, getThemeOption } from '../data/themes';
+import { useSoundEffect } from '../hooks';
 import { PixelPaletteIcon } from './PixelIcons';
 
 interface ThemePickerModalProps {
@@ -15,16 +16,23 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
   onSelectTheme,
   onClose,
 }) => {
+  const { play: playSound } = useSoundEffect();
+
+  const handleClose = useCallback(() => {
+    playSound('click', { volume: 0.35 });
+    onClose();
+  }, [onClose, playSound]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onClose();
+        handleClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, handleClose]);
 
   if (!isOpen) return null;
 
@@ -35,7 +43,7 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Choose a theme"
-      onClick={onClose}
+      onClick={handleClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 font-sans"
       style={{
         backgroundColor: 'rgba(29, 22, 19, 0.55)',
@@ -57,14 +65,19 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
         >
           <div className="flex items-center gap-2 min-w-0">
             <PixelPaletteIcon size={16} />
-            <h2 className="font-sans text-sm font-bold tracking-tight truncate">
+            <h2
+              className="text-[11px] font-bold uppercase tracking-wide truncate"
+              style={{ fontFamily: 'var(--font-pixel)' }}
+            >
               Choose a Cafe Theme
             </h2>
             <span
-              className="text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0"
+              className="text-[8px] font-bold uppercase px-1.5 py-0.5 border shrink-0"
               style={{
+                fontFamily: 'var(--font-pixel)',
                 backgroundColor: 'rgba(255, 253, 248, 0.18)',
                 color: 'var(--cafe-titlebar-active-text)',
+                borderColor: 'var(--cafe-border)',
               }}
             >
               {THEMES.length} themes
@@ -73,7 +86,7 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close theme picker"
             className="retro-btn px-2.5 py-0.5 text-xs font-semibold cursor-pointer shrink-0"
             style={{
@@ -121,8 +134,9 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
                   />
                   {isSelected && (
                     <span
-                      className="absolute top-1 right-1 px-1.5 py-0.5 text-[9px] font-bold tracking-wide border"
+                      className="absolute top-1 right-1 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wide border"
                       style={{
+                        fontFamily: 'var(--font-pixel)',
                         backgroundColor: 'var(--cafe-matcha)',
                         color: '#FFFDF8',
                         borderColor: 'var(--cafe-border)',
@@ -175,9 +189,10 @@ export const ThemePickerModal: React.FC<ThemePickerModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
-            className="retro-btn px-4 py-1.5 text-xs font-semibold cursor-pointer shrink-0"
+            onClick={handleClose}
+            className="retro-btn px-4 py-1.5 text-[10px] font-bold uppercase cursor-pointer shrink-0"
             style={{
+              fontFamily: 'var(--font-pixel)',
               backgroundColor: 'var(--cafe-matcha)',
               color: '#FFFDF8',
             }}
